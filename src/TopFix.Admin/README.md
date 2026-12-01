@@ -24,7 +24,7 @@ The app verifies the signed-in GitHub account and repository permission before e
 
 ## Release workflow
 
-1. Run `scripts/publicar.ps1 -Version X.Y.Z`. It runs the existing test suite and creates a GitHub draft release, which users cannot receive.
+1. Run `scripts/publicar.ps1 -Version X.Y.Z`. It runs the existing test suite and creates a GitHub draft release, which users cannot receive. The first release skips downloading a nonexistent previous feed.
 2. Install and test the draft on the admin computer.
 3. In Top-Fix Admin, enter that version and mark the test acknowledgement. The button publishes the draft and updates the user-visible policy.
 4. A mandatory version is accepted only when the release exists; disabling app updates while requiring a minimum version is rejected.
