@@ -29,4 +29,4 @@ The app verifies the signed-in GitHub account and repository permission before e
 3. In Top-Fix Admin, enter that version and mark the test acknowledgement. The button publishes the draft and updates the user-visible policy.
 4. A mandatory version is accepted only when the release exists; disabling app updates while requiring a minimum version is rejected.
 
-The policy controls account/login, lua.tools data APIs, plugin updates, and app updates. The user app shows a persistent banner listing paused features. Policy fetch failures retain the last known policy and do not disable services.
+The policy includes a master online-services switch plus separate controls for account/login, lua.tools data APIs, plugin updates, and app updates. The user app shows a persistent banner listing paused features. Policy fetch failures retain the last known policy and do not disable services.
