@@ -214,7 +214,7 @@ internal sealed class AdminForm : Form
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        if (_mandatory.Checked && !_appUpdates.Checked)
+        if (_mandatory.Checked && !_services.AppUpdates)
         {
             MessageBox.Show(this, "Activa las actualizaciones de Top-Fix para exigir una versión nueva.", "Configuración incompatible",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
