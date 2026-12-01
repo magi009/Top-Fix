@@ -298,6 +298,11 @@ public partial class App : Application
         settingsVm.RequestRestart = RelaunchApp;
 
         var window = _host.Services.GetRequiredService<MainWindow>();
+        adminPolicy.PolicyChanged += () =>
+        {
+            if (adminPolicy.IsBelowMinimumVersion())
+                _ = RunUpdateFlowAsync();
+        };
 
         // Turning off "Minimize to tray" while hidden in the tray → bring the window back.
         settingsVm.RequestShowWindow = () => Dispatcher.Invoke(window.RestoreFromTray);
