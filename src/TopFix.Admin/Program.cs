@@ -26,7 +26,7 @@ internal sealed class AdminForm : Form
 
     private readonly Label _authStatus = new() { AutoSize = true, Text = "No se ha verificado la sesión de GitHub." };
     private readonly CheckBox _account = new() { Text = "Inicio de sesión y cuenta", AutoSize = true };
-    private readonly CheckBox _manifests = new() { Text = "Descarga de manifests", AutoSize = true };
+    private readonly CheckBox _manifests = new() { Text = "Manifests y servicios de datos", AutoSize = true };
     private readonly CheckBox _pluginUpdates = new() { Text = "Actualizaciones del plugin", AutoSize = true };
     private readonly CheckBox _appUpdates = new() { Text = "Actualizaciones de Top-Fix", AutoSize = true };
     private readonly CheckBox _mandatory = new() { Text = "Exigir versión mínima (se avisa al usuario)", AutoSize = true };
