@@ -27,7 +27,7 @@ El ejecutable queda en `publish\TopFix.exe`.
 ## Notas
 
 - Cada push a `main` se compila en GitHub Actions (pestaña **Actions** → **Build**); la compilación lista para usar se descarga como artefacto `TopFix-win-x64`.
-- Las actualizaciones automáticas leen las releases de este repositorio. Para publicar una versión nueva: `.\scripts\publicar.ps1 -Version 1.1.4` (instrucciones dentro del script). Solo se actualizan las instalaciones hechas con `TopFix-win-Setup.exe`.
+- Las actualizaciones leen las releases de este repositorio. `.\scripts\publicar.ps1 -Version 1.1.4` ejecuta las pruebas y crea una release borrador; instala y prueba el candidato, luego publícalo desde Top-Fix Admin. Solo se actualizan las instalaciones hechas con `TopFix-win-Setup.exe`.
 - El programa sigue usando los servicios de lua.tools (inicio de sesión, API y fuentes de manifests) y el plugin de Steam del proyecto original (`madoiscool/LTSP`).
 
 ## App de administración
