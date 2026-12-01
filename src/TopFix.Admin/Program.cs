@@ -24,7 +24,7 @@ internal sealed class AdminForm : Form
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(12) };
 
-    private readonly Label _authStatus = new() { AutoSize = true, Text = "No se ha verificado la sesión de GitHub." };
+    private readonly Label _authStatus = new() { AutoSize = true, Text = "Sin verificar: ejecuta gh auth login y pulsa «Verificar GitHub CLI»." };
     private ServicePolicy _services = new();
     private readonly List<ServiceToggle> _serviceToggles = [];
     private readonly CheckBox _mandatory = new() { Text = "Exigir versión mínima (se avisa al usuario)", AutoSize = true };
