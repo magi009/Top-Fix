@@ -57,11 +57,17 @@ public sealed class AdminPolicyService : BackgroundService
                        "La actualización se está comprobando; intenta abrir Steam para completar el instalador.";
 
             var paused = new List<string>();
-            if (!policy.Services.OnlineServices) paused.Add("todos los servicios en línea");
-            if (!policy.Services.AccountAndLogin) paused.Add("inicio de sesión y cuenta");
-            if (!policy.Services.ManifestDownloads) paused.Add("manifests y servicios de datos");
-            if (!policy.Services.PluginUpdates) paused.Add("actualizaciones del plugin");
-            if (!policy.Services.AppUpdates) paused.Add("actualizaciones de Top-Fix");
+            if (!policy.Services.OnlineServices)
+            {
+                paused.Add("todos los servicios en línea");
+            }
+            else
+            {
+                if (!policy.Services.AccountAndLogin) paused.Add("inicio de sesión y cuenta");
+                if (!policy.Services.ManifestDownloads) paused.Add("manifests y servicios de datos");
+                if (!policy.Services.PluginUpdates) paused.Add("actualizaciones del plugin");
+                if (!policy.Services.AppUpdates) paused.Add("actualizaciones de Top-Fix");
+            }
 
             if (paused.Count == 0) return policy.Notice;
             string status = $"Funciones temporalmente desactivadas: {string.Join(", ", paused)}.";
