@@ -85,7 +85,7 @@ internal sealed class AdminForm : Form
         layout.Controls.Add(_notice);
         layout.Controls.Add(_save);
 
-        _mandatory.CheckedChanged += (_, _) => _minimumVersion.Enabled = _mandatory.Checked;
+        _mandatory.CheckedChanged += (_, _) => _minimumVersion.Enabled = true;
         _save.Click += async (_, _) => await SaveAsync();
     }
 
@@ -122,7 +122,7 @@ internal sealed class AdminForm : Form
         _appUpdates.Checked = _policy.Services.AppUpdates;
         _mandatory.Checked = _policy.RequireMinimumVersion;
         _minimumVersion.Text = _policy.MinimumVersion;
-        _minimumVersion.Enabled = _mandatory.Checked;
+        _minimumVersion.Enabled = true;
         _notice.Text = _policy.Notice;
     }
 
