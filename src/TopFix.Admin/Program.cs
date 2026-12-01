@@ -25,6 +25,7 @@ internal sealed class AdminForm : Form
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(12) };
 
     private readonly Label _authStatus = new() { AutoSize = true, Text = "No se ha verificado la sesión de GitHub." };
+    private readonly CheckBox _onlineServices = new() { Text = "Todos los servicios en línea", AutoSize = true };
     private readonly CheckBox _account = new() { Text = "Inicio de sesión y cuenta", AutoSize = true };
     private readonly CheckBox _manifests = new() { Text = "Manifests y servicios de datos", AutoSize = true };
     private readonly CheckBox _pluginUpdates = new() { Text = "Actualizaciones del plugin", AutoSize = true };
@@ -73,6 +74,7 @@ internal sealed class AdminForm : Form
         layout.Controls.Add(auth);
 
         layout.Controls.Add(new Label { Text = "Funciones disponibles", AutoSize = true, Font = new Font(Font, FontStyle.Bold) });
+        layout.Controls.Add(_onlineServices);
         layout.Controls.Add(_account);
         layout.Controls.Add(_manifests);
         layout.Controls.Add(_pluginUpdates);
@@ -116,6 +118,7 @@ internal sealed class AdminForm : Form
 
     private void LoadControls()
     {
+        _onlineServices.Checked = _policy.Services.OnlineServices;
         _account.Checked = _policy.Services.AccountAndLogin;
         _manifests.Checked = _policy.Services.ManifestDownloads;
         _pluginUpdates.Checked = _policy.Services.PluginUpdates;
@@ -170,6 +173,7 @@ internal sealed class AdminForm : Form
                 MinimumVersion = version,
                 Services = new ServicePolicy
                 {
+                    OnlineServices = _onlineServices.Checked,
                     AccountAndLogin = _account.Checked,
                     ManifestDownloads = _manifests.Checked,
                     PluginUpdates = _pluginUpdates.Checked,
@@ -235,6 +239,7 @@ internal sealed class PolicyDocument
 
 internal sealed class ServicePolicy
 {
+    [JsonPropertyName("onlineServices")] public bool OnlineServices { get; set; } = true;
     [JsonPropertyName("accountAndLogin")] public bool AccountAndLogin { get; set; } = true;
     [JsonPropertyName("manifestDownloads")] public bool ManifestDownloads { get; set; } = true;
     [JsonPropertyName("pluginUpdates")] public bool PluginUpdates { get; set; } = true;
