@@ -30,6 +30,17 @@ El ejecutable queda en `publish\TopFix.exe`.
 - Las actualizaciones automáticas leen las releases de este repositorio. Para publicar una versión nueva: `.\scripts\publicar.ps1 -Version 1.1.4` (instrucciones dentro del script). Solo se actualizan las instalaciones hechas con `TopFix-win-Setup.exe`.
 - El programa sigue usando los servicios de lua.tools (inicio de sesión, API y fuentes de manifests) y el plugin de Steam del proyecto original (`madoiscool/LTSP`).
 
+## App de administración
+
+El panel separado se ejecuta con:
+
+```powershell
+gh auth login
+dotnet run --project src/TopFix.Admin
+```
+
+El admin prepara releases como borradores, para probarlas antes de publicarlas. El panel verifica que la sesión de GitHub sea del propietario del repositorio y muestra los estados de mantenimiento en el cliente.
+
 ## Licencia
 
 MIT. Se conserva el aviso de copyright original en [LICENSE](LICENSE).
