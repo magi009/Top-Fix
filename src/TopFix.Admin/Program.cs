@@ -63,8 +63,13 @@ internal sealed class AdminForm : Form
         };
         shell.Controls.Add(layout, 0, 0);
 
-        var footer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 6, 18, 6) };
-        _save.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        var footer = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Padding = new Padding(8, 6, 18, 6)
+        };
         footer.Controls.Add(_save);
         shell.Controls.Add(footer, 0, 1);
 
@@ -149,6 +154,7 @@ internal sealed class AdminForm : Form
     {
         bool enabled = item.IsEnabled();
         item.Status.Text = enabled ? "ACTIVO" : "DESACTIVADO";
+        item.Status.ForeColor = enabled ? Color.DarkGreen : Color.Firebrick;
         item.Button.Text = enabled ? "Desactivar" : "Activar";
         item.Button.AccessibleName = item.Button.Text;
     }
