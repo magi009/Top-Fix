@@ -15,6 +15,10 @@ namespace TopFix.Services;
 /// </summary>
 public class UpdateService
 {
+    private readonly AdminPolicyService _policy;
+
+    public UpdateService(AdminPolicyService policy) => _policy = policy;
+
     // One UpdateManager per configured repo, in priority order (primary first). All share the proxied
     // downloader so every repo is also mirror-resilient.
     private readonly UpdateManager[] _managers =
@@ -39,7 +43,7 @@ public class UpdateService
     public async Task CheckAndStageAsync()
     {
         // Master switch (AppConfig.AutoUpdateEnabled). Feeds: AppConfig.GithubReleasesRepos (Top-Fix's own).
-        if (!AppConfig.AutoUpdateEnabled) return;
+        if (!AppConfig.AutoUpdateEnabled || !_policy.AreAppUpdatesEnabled) return;
 
         // IsInstalled is a property of the Velopack install, not the repo, so any manager answers it.
         if (_managers.Length == 0 || !_managers[0].IsInstalled) return; // `dotnet run` / unpacked builds
