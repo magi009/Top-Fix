@@ -8,12 +8,14 @@ namespace TopFix;
 public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly SettingsService _settings;
+    private readonly AdminPolicyService _adminPolicy;
     private System.Windows.Forms.NotifyIcon? _trayIcon;
     private bool _reallyExiting; // true once the user picks tray "Exit". Lets the close go through
 
-    public MainWindow(MainViewModel viewModel, IServiceProvider services, SettingsService settings)
+    public MainWindow(MainViewModel viewModel, IServiceProvider services, SettingsService settings, AdminPolicyService adminPolicy)
     {
         _settings = settings;
+        _adminPolicy = adminPolicy;
         InitializeComponent();
         DataContext = viewModel;
 
@@ -22,6 +24,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         InitializeTrayIcon();
         Closing += OnWindowClosing;
+        _adminPolicy.PolicyChanged += RefreshRemotePolicyBanner;
+        RefreshRemotePolicyBanner();
 
         Loaded += async (_, _) =>
         {
@@ -29,6 +33,21 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             try { await viewModel.InitializeAsync(); }
             catch { /* auth restore failed (e.g. offline). UI still loads as guest */ }
         };
+    }
+
+    private void RefreshRemotePolicyBanner()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(RefreshRemotePolicyBanner);
+            return;
+        }
+
+        string notice = _adminPolicy.UserNotice;
+        RemotePolicyBannerText.Text = notice;
+        RemotePolicyBanner.Visibility = string.IsNullOrWhiteSpace(notice)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
     }
 
     // ── System tray ─────────────────────────────────────────────────
