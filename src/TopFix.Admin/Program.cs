@@ -33,7 +33,7 @@ internal sealed class AdminForm : Form
     private readonly CheckBox _tested = new() { Text = "Probé esta versión candidata y funciona", AutoSize = true };
     private readonly TextBox _minimumVersion = new() { Width = 180, PlaceholderText = "Ej.: 1.2.0" };
     private readonly TextBox _notice = new() { Multiline = true, Width = 470, Height = 80, ScrollBars = ScrollBars.Vertical };
-    private readonly Button _save = new() { Text = "Publicar versión probada y avisar a todos", AutoSize = true, Enabled = false };
+    private readonly Button _save = new() { Text = "Guardar aviso/servicios y publicar versión probada", AutoSize = true, Enabled = false };
     private PolicyDocument _policy = new();
 
     public AdminForm()
@@ -128,7 +128,8 @@ internal sealed class AdminForm : Form
 
     private async Task SaveAsync()
     {
-        if (_mandatory.Checked && string.IsNullOrWhiteSpace(_minimumVersion.Text))
+        bool publishingVersion = !string.IsNullOrWhiteSpace(_minimumVersion.Text);
+        if (_mandatory.Checked && !publishingVersion)
         {
             MessageBox.Show(this, "Escribe la versión mínima antes de publicarla.", "Falta la versión",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -140,7 +141,7 @@ internal sealed class AdminForm : Form
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        if (!_tested.Checked)
+        if (publishingVersion && !_tested.Checked)
         {
             MessageBox.Show(this, "Instala y prueba el borrador antes de publicarlo para los usuarios.", "Falta la prueba",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -151,13 +152,13 @@ internal sealed class AdminForm : Form
         try
         {
             string version = _minimumVersion.Text.Trim().TrimStart('v', 'V');
-            if (string.IsNullOrWhiteSpace(version))
-                throw new InvalidOperationException("Escribe la versión candidata que probaste.");
-
-            string tag = "v" + version;
-            string isDraft = await RunGhAsync("release", "view", tag, "--repo", Repository, "--json", "isDraft", "--jq", ".isDraft");
-            if (string.Equals(isDraft.Trim(), "true", StringComparison.OrdinalIgnoreCase))
-                await RunGhAsync("release", "edit", tag, "--repo", Repository, "--draft=false");
+            if (publishingVersion)
+            {
+                string tag = "v" + version;
+                string isDraft = await RunGhAsync("release", "view", tag, "--repo", Repository, "--json", "isDraft", "--jq", ".isDraft");
+                if (string.Equals(isDraft.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+                    await RunGhAsync("release", "edit", tag, "--repo", Repository, "--draft=false");
+            }
 
             string sha = await RunGhAsync("api", $"/repos/{Repository}/contents/{PolicyPath}", "--jq", ".sha");
             _policy = new PolicyDocument
@@ -183,8 +184,10 @@ internal sealed class AdminForm : Form
                 "-f", $"content={encoded}",
                 "-f", $"sha={sha.Trim()}");
 
-            MessageBox.Show(this, "La política se publicó. Top-Fix la mostrará a los usuarios al consultar la configuración.",
-                "Política publicada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, publishingVersion
+                    ? "La versión probada se publicó y la política se envió a los usuarios."
+                    : "La política de aviso y servicios se envió a los usuarios.",
+                "Cambios publicados", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex)
         {
