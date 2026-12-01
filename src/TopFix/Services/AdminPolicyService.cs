@@ -1,7 +1,7 @@
 using System.Net.Http;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Hosting;
 
 namespace TopFix.Services;
 
@@ -111,6 +111,7 @@ public sealed class AdminPolicyService : BackgroundService
     }
 
     public bool AreAppUpdatesEnabled => Current.Services.AppUpdates;
+    public bool ArePluginUpdatesEnabled => Current.Services.PluginUpdates;
 
     private static bool IsAppUpdateUri(Uri uri) =>
         uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
