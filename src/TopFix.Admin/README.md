@@ -24,9 +24,9 @@ The app verifies the signed-in GitHub account and repository permission before e
 
 ## Release workflow
 
-1. Build and test a candidate locally.
-2. Publish the app release to GitHub Releases only after it passes the test.
-3. In Top-Fix Admin, enter the release version, choose whether it is mandatory, and publish the user-visible notice.
-4. A mandatory version is accepted only when the matching GitHub release already exists.
+1. Run `scripts/publicar.ps1 -Version X.Y.Z`. It runs the existing test suite and creates a GitHub draft release, which users cannot receive.
+2. Install and test the draft on the admin computer.
+3. In Top-Fix Admin, enter that version and mark the test acknowledgement. The button publishes the draft and updates the user-visible policy.
+4. A mandatory version is accepted only when the release exists; disabling app updates while requiring a minimum version is rejected.
 
-The policy controls service availability for account/login, manifest downloads, plugin updates, and app updates. Any unavailable service must be announced in the user app. Client-side enforcement and the user-facing maintenance banner are part of the Top-Fix client integration and must be enabled before relying on those switches.
+The policy controls account/login, lua.tools data APIs, plugin updates, and app updates. The user app shows a persistent banner listing paused features. Policy fetch failures retain the last known policy and do not disable services.
