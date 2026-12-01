@@ -57,6 +57,7 @@ public sealed class AdminPolicyService : BackgroundService
                        "La actualización se está comprobando; intenta abrir Steam para completar el instalador.";
 
             var paused = new List<string>();
+            if (!policy.Services.OnlineServices) paused.Add("todos los servicios en línea");
             if (!policy.Services.AccountAndLogin) paused.Add("inicio de sesión y cuenta");
             if (!policy.Services.ManifestDownloads) paused.Add("manifests y servicios de datos");
             if (!policy.Services.PluginUpdates) paused.Add("actualizaciones del plugin");
@@ -88,8 +89,11 @@ public sealed class AdminPolicyService : BackgroundService
         if (uri is null) return null;
         var policy = Current;
 
-        if (IsBelowMinimumVersion(policy) && !IsAppUpdateUri(uri))
+        if (IsBelowMinimumVersion(policy))
             return $"Top-Fix requiere la versión {policy.MinimumVersion}. Actualiza para continuar.";
+
+        if (!policy.Services.OnlineServices)
+            return "Los servicios en línea de Top-Fix están temporalmente en mantenimiento. " + policy.Notice;
 
         string host = uri.Host;
         string path = uri.AbsolutePath;
@@ -117,13 +121,6 @@ public sealed class AdminPolicyService : BackgroundService
     public bool AreAppUpdatesEnabled => Current.Services.AppUpdates;
     public bool ArePluginUpdatesEnabled => Current.Services.PluginUpdates;
 
-    private static bool IsAppUpdateUri(Uri uri) =>
-        uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
-        uri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase) ||
-        uri.Host.Equals("raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase) ||
-        uri.Host.Contains("ghproxy", StringComparison.OrdinalIgnoreCase) ||
-        uri.Host.Contains("ghfast", StringComparison.OrdinalIgnoreCase);
-
     private static bool IsPluginUpdateUri(Uri uri) =>
         uri.AbsoluteUri.Contains("/madoiscool/LTSP", StringComparison.OrdinalIgnoreCase) ||
         uri.AbsoluteUri.Contains("LTSP/releases", StringComparison.OrdinalIgnoreCase);
@@ -149,6 +146,7 @@ public sealed class AdminPolicyDocument
 
 public sealed class AdminServicePolicy
 {
+    [JsonPropertyName("onlineServices")] public bool OnlineServices { get; set; } = true;
     [JsonPropertyName("accountAndLogin")] public bool AccountAndLogin { get; set; } = true;
     [JsonPropertyName("manifestDownloads")] public bool ManifestDownloads { get; set; } = true;
     [JsonPropertyName("pluginUpdates")] public bool PluginUpdates { get; set; } = true;
