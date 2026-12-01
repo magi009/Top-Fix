@@ -1,7 +1,6 @@
 name: Build
 
-# Compiles Top-Fix on Windows for every push to main (and on demand from the Actions tab),
-# and uploads the ready-to-run build as a downloadable artifact.
+# Builds the user app and the separate admin app on pull requests.
 on:
   push:
     branches: [main]
@@ -22,17 +21,29 @@ jobs:
             8.0.x
             10.0.x
 
-      - name: Build
+      - name: Build Top-Fix
         run: dotnet build TopFix.sln -c Release
 
-      - name: Publish (win-x64, self-contained)
+      - name: Build Top-Fix Admin
+        run: dotnet build src/TopFix.Admin/TopFix.Admin.csproj -c Release
+
+      - name: Publish Top-Fix (win-x64, self-contained)
         run: dotnet publish src/TopFix/TopFix.csproj -c Release -r win-x64 --self-contained true -o publish
 
-      - name: Upload build
+      - name: Upload Top-Fix build
         uses: actions/upload-artifact@v4
         with:
           name: TopFix-win-x64
           path: publish
+
+      - name: Publish Top-Fix Admin (win-x64, self-contained)
+        run: dotnet publish src/TopFix.Admin/TopFix.Admin.csproj -c Release -r win-x64 --self-contained true -o publish-admin
+
+      - name: Upload Top-Fix Admin build
+        uses: actions/upload-artifact@v4
+        with:
+          name: TopFix-Admin-win-x64
+          path: publish-admin
 
       - name: Tests
         run: dotnet test tests/TopFix.Tests/TopFix.Tests.csproj -c Release
