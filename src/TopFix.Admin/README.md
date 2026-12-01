@@ -20,7 +20,7 @@ Run the admin app:
 dotnet run --project src/TopFix.Admin
 ```
 
-The app verifies the signed-in GitHub account and repository permission before enabling writes. It uses GitHub CLI's credential store; no PAT or admin password is embedded or saved by Top-Fix Admin.
+First click **Verificar GitHub CLI**. The service rows then show ACTIVO/DESACTIVADO with an **Activar/Desactivar** button; click **Aplicar cambios** in the fixed footer to publish your choices. The app verifies the signed-in GitHub account and repository permission before enabling controls. It uses GitHub CLI's credential store; no PAT or admin password is embedded or saved by Top-Fix Admin.
 
 ## Release workflow
 
