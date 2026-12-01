@@ -1,16 +1,16 @@
-# Publica una versión nueva de Top-Fix en GitHub Releases (magi009/Top-Fix).
-# Los usuarios que instalaron Top-Fix con el instalador la reciben solos, por actualización automática.
+# Prepara una versión probada de Top-Fix como borrador privado para los usuarios.
+# El borrador no aparece en el feed de actualizaciones. El administrador lo publica desde Top-Fix Admin
+# después de instalarlo y verificarlo.
 #
-# Requisitos (una sola vez):
+# Requisitos:
 #   - .NET 8 SDK
-#   - vpk:  dotnet tool install -g vpk
-#   - Un token de GitHub con permiso "Contents: write" sobre magi009/Top-Fix
+#   - vpk: dotnet tool install -g vpk
+#   - GitHub CLI: gh auth login
+#   - GITHUB_TOKEN con Contents: read para descargar el feed previo de Velopack
 #
-# Uso (desde la carpeta raíz del proyecto):
+# Uso:
 #   $env:GITHUB_TOKEN = "tu_token"
 #   .\scripts\publicar.ps1 -Version 1.1.4
-#
-# La versión debe ser MAYOR que la última publicada; si no, nadie recibe la actualización.
 
 param(
     [Parameter(Mandatory = $true)][string]$Version,
@@ -18,27 +18,38 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Repo = "https://github.com/magi009/Top-Fix"
+$OwnerRepo = "magi009/Top-Fix"
+$RepoUrl = "https://github.com/$OwnerRepo"
 
-if (-not $Token) { throw "Falta el token: define `$env:GITHUB_TOKEN o pasa -Token." }
+if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw "Usa una versión como 1.2.3." }
+if (-not $Token) { throw "Falta GITHUB_TOKEN para descargar el feed previo de Velopack." }
+if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "Instala GitHub CLI y ejecuta gh auth login." }
 
 Set-Location (Join-Path $PSScriptRoot "..")
-if (Test-Path publish)  { Remove-Item publish -Recurse -Force }
+if (Test-Path publish) { Remove-Item publish -Recurse -Force }
 
-Write-Host "1/4 Compilando Top-Fix $Version..." -ForegroundColor Cyan
+Write-Host "1/5 Ejecutando pruebas de Top-Fix..." -ForegroundColor Cyan
+dotnet test tests/TopFix.Tests/TopFix.Tests.csproj -c Release
+if ($LASTEXITCODE -ne 0) { throw "Las pruebas fallaron; no se creó ningún release." }
+
+Write-Host "2/5 Compilando Top-Fix $Version..." -ForegroundColor Cyan
 dotnet publish src/TopFix/TopFix.csproj -c Release -r win-x64 --self-contained true -p:Version=$Version -o publish
 if ($LASTEXITCODE -ne 0) { throw "La compilación falló." }
 
-Write-Host "2/4 Bajando la versión anterior (para generar actualizaciones pequeñas)..." -ForegroundColor Cyan
-vpk download github --repoUrl $Repo --token $Token
-# Si todavía no hay ninguna release, este paso no encuentra nada y se sigue igual.
+Write-Host "3/5 Bajando el feed actual de Velopack..." -ForegroundColor Cyan
+vpk download github --repoUrl $RepoUrl --token $Token
+if ($LASTEXITCODE -ne 0) { throw "No se pudo descargar el feed existente." }
 
-Write-Host "3/4 Empaquetando instalador y actualización..." -ForegroundColor Cyan
+Write-Host "4/5 Empaquetando instalador y actualización..." -ForegroundColor Cyan
 vpk pack --packId TopFix --packVersion $Version --packDir publish --mainExe TopFix.exe --packTitle "Top-Fix" --icon src/TopFix/icon.ico
 if ($LASTEXITCODE -ne 0) { throw "El empaquetado falló." }
 
-Write-Host "4/4 Publicando en GitHub Releases..." -ForegroundColor Cyan
-vpk upload github --repoUrl $Repo --token $Token --publish --releaseName "Top-Fix $Version" --tag "v$Version"
-if ($LASTEXITCODE -ne 0) { throw "La subida falló." }
+$Assets = @(Get-ChildItem -Path Releases -File | ForEach-Object { $_.FullName })
+if ($Assets.Count -eq 0) { throw "No se encontraron assets de Velopack en Releases." }
 
-Write-Host "Listo. Instalador para repartir: Releases\TopFix-win-Setup.exe" -ForegroundColor Green
+Write-Host "5/5 Creando borrador v$Version (todavía no se distribuye a usuarios)..." -ForegroundColor Cyan
+$env:GH_TOKEN = $Token
+gh release create "v$Version" @Assets --repo $OwnerRepo --draft --title "Top-Fix $Version" --notes "Versión candidata. Publicar desde Top-Fix Admin después de probarla."
+if ($LASTEXITCODE -ne 0) { throw "No se pudo crear el borrador." }
+
+Write-Host "Borrador creado. Instala y prueba Releases\TopFix-win-Setup.exe; luego publícalo desde Top-Fix Admin." -ForegroundColor Green
