@@ -33,8 +33,13 @@ public sealed class AdminPolicyService : BackgroundService
             if (incoming is null || incoming.SchemaVersion != 1 || incoming.Services is null)
                 return;
 
-            lock (_sync) _current = incoming;
-            PolicyChanged?.Invoke();
+            bool changed;
+            lock (_sync)
+            {
+                changed = JsonSerializer.Serialize(_current) != JsonSerializer.Serialize(incoming);
+                _current = incoming;
+            }
+            if (changed) PolicyChanged?.Invoke();
         }
         catch
         {
@@ -53,7 +58,7 @@ public sealed class AdminPolicyService : BackgroundService
 
             var paused = new List<string>();
             if (!policy.Services.AccountAndLogin) paused.Add("inicio de sesión y cuenta");
-            if (!policy.Services.ManifestDownloads) paused.Add("descarga de manifests");
+            if (!policy.Services.ManifestDownloads) paused.Add("manifests y servicios de datos");
             if (!policy.Services.PluginUpdates) paused.Add("actualizaciones del plugin");
             if (!policy.Services.AppUpdates) paused.Add("actualizaciones de Top-Fix");
 
@@ -99,10 +104,9 @@ public sealed class AdminPolicyService : BackgroundService
             (host.Equals("hubcapmanifest.com", StringComparison.OrdinalIgnoreCase) ||
              host.Equals("167.235.229.108", StringComparison.OrdinalIgnoreCase) ||
              (host.Equals("lua.tools", StringComparison.OrdinalIgnoreCase) &&
-              (path.StartsWith("/api/v1/", StringComparison.OrdinalIgnoreCase) ||
-               path.StartsWith("/api/manifest", StringComparison.OrdinalIgnoreCase) ||
-               path.StartsWith("/api/download", StringComparison.OrdinalIgnoreCase)))))
-            return "La descarga de manifests está temporalmente en mantenimiento. " + policy.Notice;
+              ((path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
+                !path.StartsWith("/api/auth", StringComparison.OrdinalIgnoreCase))))))
+            return "Los manifests y servicios de datos están temporalmente en mantenimiento. " + policy.Notice;
 
         if (!policy.Services.PluginUpdates && IsPluginUpdateUri(uri))
             return "Las actualizaciones del plugin están temporalmente en mantenimiento. " + policy.Notice;
