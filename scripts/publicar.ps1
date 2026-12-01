@@ -36,9 +36,16 @@ Write-Host "2/5 Compilando Top-Fix $Version..." -ForegroundColor Cyan
 dotnet publish src/TopFix/TopFix.csproj -c Release -r win-x64 --self-contained true -p:Version=$Version -o publish
 if ($LASTEXITCODE -ne 0) { throw "La compilación falló." }
 
-Write-Host "3/5 Bajando el feed actual de Velopack..." -ForegroundColor Cyan
-vpk download github --repoUrl $RepoUrl --token $Token
-if ($LASTEXITCODE -ne 0) { throw "No se pudo descargar el feed existente." }
+Write-Host "3/5 Bajando el feed actual de Velopack (si existe)..." -ForegroundColor Cyan
+$ExistingRelease = gh release list --repo $OwnerRepo --exclude-drafts --limit 1
+if ($LASTEXITCODE -ne 0) { throw "No se pudo consultar GitHub Releases." }
+if ($ExistingRelease) {
+    vpk download github --repoUrl $RepoUrl --token $Token
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo descargar el feed existente." }
+}
+else {
+    Write-Host "No hay una versión publicada: se preparará el primer feed." -ForegroundColor Yellow
+}
 
 Write-Host "4/5 Empaquetando instalador y actualización..." -ForegroundColor Cyan
 vpk pack --packId TopFix --packVersion $Version --packDir publish --mainExe TopFix.exe --packTitle "Top-Fix" --icon src/TopFix/icon.ico
