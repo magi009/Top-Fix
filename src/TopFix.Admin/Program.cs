@@ -30,9 +30,10 @@ internal sealed class AdminForm : Form
     private readonly CheckBox _pluginUpdates = new() { Text = "Actualizaciones del plugin", AutoSize = true };
     private readonly CheckBox _appUpdates = new() { Text = "Actualizaciones de Top-Fix", AutoSize = true };
     private readonly CheckBox _mandatory = new() { Text = "Exigir versión mínima (se avisa al usuario)", AutoSize = true };
+    private readonly CheckBox _tested = new() { Text = "Probé esta versión candidata y funciona", AutoSize = true };
     private readonly TextBox _minimumVersion = new() { Width = 180, PlaceholderText = "Ej.: 1.2.0" };
     private readonly TextBox _notice = new() { Multiline = true, Width = 470, Height = 80, ScrollBars = ScrollBars.Vertical };
-    private readonly Button _save = new() { Text = "Guardar y publicar política", AutoSize = true, Enabled = false };
+    private readonly Button _save = new() { Text = "Publicar versión probada y avisar a todos", AutoSize = true, Enabled = false };
     private PolicyDocument _policy = new();
 
     public AdminForm()
@@ -77,6 +78,7 @@ internal sealed class AdminForm : Form
         layout.Controls.Add(_pluginUpdates);
         layout.Controls.Add(_appUpdates);
         layout.Controls.Add(_mandatory);
+        layout.Controls.Add(_tested);
         layout.Controls.Add(new Label { Text = "Versión mínima", AutoSize = true });
         layout.Controls.Add(_minimumVersion);
         layout.Controls.Add(new Label { Text = "Aviso que verán los usuarios", AutoSize = true });
@@ -132,16 +134,30 @@ internal sealed class AdminForm : Form
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
+        if (_mandatory.Checked && !_appUpdates.Checked)
+        {
+            MessageBox.Show(this, "Activa las actualizaciones de Top-Fix para exigir una versión nueva.", "Configuración incompatible",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        if (!_tested.Checked)
+        {
+            MessageBox.Show(this, "Instala y prueba el borrador antes de publicarlo para los usuarios.", "Falta la prueba",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
 
         _save.Enabled = false;
         try
         {
-            // Verify the target release exists before asking users to install it.
-            if (_mandatory.Checked)
-            {
-                string tag = "v" + _minimumVersion.Text.Trim().TrimStart('v', 'V');
-                await RunGhAsync("release", "view", tag, "--repo", Repository);
-            }
+            string version = _minimumVersion.Text.Trim().TrimStart('v', 'V');
+            if (string.IsNullOrWhiteSpace(version))
+                throw new InvalidOperationException("Escribe la versión candidata que probaste.");
+
+            string tag = "v" + version;
+            string isDraft = await RunGhAsync("release", "view", tag, "--repo", Repository, "--json", "isDraft", "--jq", ".isDraft");
+            if (string.Equals(isDraft.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+                await RunGhAsync("release", "edit", tag, "--repo", Repository, "--draft=false");
 
             string sha = await RunGhAsync("api", $"/repos/{Repository}/contents/{PolicyPath}", "--jq", ".sha");
             _policy = new PolicyDocument
@@ -150,7 +166,7 @@ internal sealed class AdminForm : Form
                 UpdatedAtUtc = DateTimeOffset.UtcNow,
                 Notice = _notice.Text.Trim(),
                 RequireMinimumVersion = _mandatory.Checked,
-                MinimumVersion = _minimumVersion.Text.Trim().TrimStart('v', 'V'),
+                MinimumVersion = version,
                 Services = new ServicePolicy
                 {
                     AccountAndLogin = _account.Checked,
