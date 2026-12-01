@@ -6,7 +6,7 @@
 #   - .NET 8 SDK
 #   - vpk: dotnet tool install -g vpk
 #   - GitHub CLI: gh auth login
-#   - GITHUB_TOKEN con Contents: read para descargar el feed previo de Velopack
+#   - GITHUB_TOKEN con Contents: write (se usa para crear el borrador de release)
 #
 # Uso:
 #   $env:GITHUB_TOKEN = "tu_token"
