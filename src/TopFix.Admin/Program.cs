@@ -25,16 +25,13 @@ internal sealed class AdminForm : Form
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(12) };
 
     private readonly Label _authStatus = new() { AutoSize = true, Text = "No se ha verificado la sesión de GitHub." };
-    private readonly CheckBox _onlineServices = new() { Text = "Todos los servicios en línea", AutoSize = true };
-    private readonly CheckBox _account = new() { Text = "Inicio de sesión y cuenta", AutoSize = true };
-    private readonly CheckBox _manifests = new() { Text = "Manifests y servicios de datos", AutoSize = true };
-    private readonly CheckBox _pluginUpdates = new() { Text = "Actualizaciones del plugin", AutoSize = true };
-    private readonly CheckBox _appUpdates = new() { Text = "Actualizaciones de Top-Fix", AutoSize = true };
+    private ServicePolicy _services = new();
+    private readonly List<ServiceToggle> _serviceToggles = [];
     private readonly CheckBox _mandatory = new() { Text = "Exigir versión mínima (se avisa al usuario)", AutoSize = true };
     private readonly CheckBox _tested = new() { Text = "Probé esta versión candidata y funciona", AutoSize = true };
     private readonly TextBox _minimumVersion = new() { Width = 180, PlaceholderText = "Ej.: 1.2.0" };
     private readonly TextBox _notice = new() { Multiline = true, Width = 470, Height = 80, ScrollBars = ScrollBars.Vertical };
-    private readonly Button _save = new() { Text = "Guardar aviso/servicios y publicar versión probada", AutoSize = true, Enabled = false };
+    private readonly Button _save = new() { Text = "Aplicar cambios", Width = 240, Height = 36, Enabled = false };
     private PolicyDocument _policy = new();
 
     public AdminForm()
@@ -45,6 +42,17 @@ internal sealed class AdminForm : Form
         MinimumSize = new Size(560, 490);
         StartPosition = FormStartPosition.CenterScreen;
 
+        var shell = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            Padding = new Padding(0)
+        };
+        shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        shell.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
+        Controls.Add(shell);
+
         var layout = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -53,7 +61,12 @@ internal sealed class AdminForm : Form
             AutoScroll = true,
             Padding = new Padding(18)
         };
-        Controls.Add(layout);
+        shell.Controls.Add(layout, 0, 0);
+
+        var footer = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 6, 18, 6) };
+        _save.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        footer.Controls.Add(_save);
+        shell.Controls.Add(footer, 0, 1);
 
         layout.Controls.Add(new Label
         {
@@ -73,23 +86,80 @@ internal sealed class AdminForm : Form
         auth.Click += async (_, _) => await VerifyAndLoadAsync();
         layout.Controls.Add(auth);
 
-        layout.Controls.Add(new Label { Text = "Funciones disponibles", AutoSize = true, Font = new Font(Font, FontStyle.Bold) });
-        layout.Controls.Add(_onlineServices);
-        layout.Controls.Add(_account);
-        layout.Controls.Add(_manifests);
-        layout.Controls.Add(_pluginUpdates);
-        layout.Controls.Add(_appUpdates);
+        layout.Controls.Add(new Label { Text = "Servicios (pulsa Activar o Desactivar)", AutoSize = true, Font = new Font(Font, FontStyle.Bold) });
+        _serviceToggles.Add(AddServiceToggle(layout, "Todos los servicios en línea",
+            () => _services.OnlineServices, () => _services.OnlineServices = !_services.OnlineServices));
+        _serviceToggles.Add(AddServiceToggle(layout, "Inicio de sesión y cuenta",
+            () => _services.AccountAndLogin, () => _services.AccountAndLogin = !_services.AccountAndLogin));
+        _serviceToggles.Add(AddServiceToggle(layout, "Manifests y servicios de datos",
+            () => _services.ManifestDownloads, () => _services.ManifestDownloads = !_services.ManifestDownloads));
+        _serviceToggles.Add(AddServiceToggle(layout, "Actualizaciones del plugin",
+            () => _services.PluginUpdates, () => _services.PluginUpdates = !_services.PluginUpdates));
+        _serviceToggles.Add(AddServiceToggle(layout, "Actualizaciones de Top-Fix",
+            () => _services.AppUpdates, () => _services.AppUpdates = !_services.AppUpdates));
         layout.Controls.Add(_mandatory);
         layout.Controls.Add(_tested);
         layout.Controls.Add(new Label { Text = "Versión mínima", AutoSize = true });
         layout.Controls.Add(_minimumVersion);
         layout.Controls.Add(new Label { Text = "Aviso que verán los usuarios", AutoSize = true });
         layout.Controls.Add(_notice);
-        layout.Controls.Add(_save);
 
         _mandatory.CheckedChanged += (_, _) => _minimumVersion.Enabled = true;
         _save.Click += async (_, _) => await SaveAsync();
     }
+
+    private ServiceToggle AddServiceToggle(FlowLayoutPanel parent, string name, Func<bool> isEnabled, Action toggle)
+    {
+        var row = new Panel { Width = 470, Height = 42, Margin = new Padding(0, 2, 0, 2) };
+        var label = new Label
+        {
+            Text = name,
+            AutoSize = true,
+            MaximumSize = new Size(215, 0),
+            Location = new Point(0, 10)
+        };
+        var status = new Label
+        {
+            AutoSize = true,
+            Font = new Font(Font, FontStyle.Bold),
+            Location = new Point(220, 10)
+        };
+        var button = new Button
+        {
+            Width = 105,
+            Height = 30,
+            Location = new Point(350, 4),
+            Enabled = false
+        };
+        var item = new ServiceToggle(button, status, isEnabled, toggle);
+        button.Click += (_, _) =>
+        {
+            item.Toggle();
+            RefreshServiceToggle(item);
+        };
+        row.Controls.Add(label);
+        row.Controls.Add(status);
+        row.Controls.Add(button);
+        parent.Controls.Add(row);
+        RefreshServiceToggle(item);
+        return item;
+    }
+
+    private static void RefreshServiceToggle(ServiceToggle item)
+    {
+        bool enabled = item.IsEnabled();
+        item.Status.Text = enabled ? "ACTIVO" : "DESACTIVADO";
+        item.Button.Text = enabled ? "Desactivar" : "Activar";
+        item.Button.AccessibleName = item.Button.Text;
+    }
+
+    private void SetServiceTogglesEnabled(bool enabled)
+    {
+        foreach (var item in _serviceToggles)
+            item.Button.Enabled = enabled;
+    }
+
+    private sealed record ServiceToggle(Button Button, Label Status, Func<bool> IsEnabled, Action Toggle);
 
     private async Task VerifyAndLoadAsync()
     {
@@ -108,21 +178,21 @@ internal sealed class AdminForm : Form
             LoadControls();
             _authStatus.Text = $"Sesión verificada: {login.Trim()} · {Repository}";
             _save.Enabled = true;
+            SetServiceTogglesEnabled(true);
         }
         catch (Exception ex)
         {
             _save.Enabled = false;
+            SetServiceTogglesEnabled(false);
             MessageBox.Show(this, ex.Message, "No se pudo verificar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
     private void LoadControls()
     {
-        _onlineServices.Checked = _policy.Services.OnlineServices;
-        _account.Checked = _policy.Services.AccountAndLogin;
-        _manifests.Checked = _policy.Services.ManifestDownloads;
-        _pluginUpdates.Checked = _policy.Services.PluginUpdates;
-        _appUpdates.Checked = _policy.Services.AppUpdates;
+        _services = _policy.Services ?? new ServicePolicy();
+        foreach (var item in _serviceToggles)
+            RefreshServiceToggle(item);
         _mandatory.Checked = _policy.RequireMinimumVersion;
         _minimumVersion.Text = _policy.MinimumVersion;
         _minimumVersion.Enabled = true;
@@ -173,11 +243,11 @@ internal sealed class AdminForm : Form
                 MinimumVersion = version,
                 Services = new ServicePolicy
                 {
-                    OnlineServices = _onlineServices.Checked,
-                    AccountAndLogin = _account.Checked,
-                    ManifestDownloads = _manifests.Checked,
-                    PluginUpdates = _pluginUpdates.Checked,
-                    AppUpdates = _appUpdates.Checked,
+                    OnlineServices = _services.OnlineServices,
+                    AccountAndLogin = _services.AccountAndLogin,
+                    ManifestDownloads = _services.ManifestDownloads,
+                    PluginUpdates = _services.PluginUpdates,
+                    AppUpdates = _services.AppUpdates,
                 },
             };
 
