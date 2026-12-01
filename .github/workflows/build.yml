@@ -1,0 +1,38 @@
+name: Build
+
+# Compiles Top-Fix on Windows for every push to main (and on demand from the Actions tab),
+# and uploads the ready-to-run build as a downloadable artifact.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Build
+        run: dotnet build TopFix.sln -c Release
+
+      - name: Publish (win-x64, self-contained)
+        run: dotnet publish src/TopFix/TopFix.csproj -c Release -r win-x64 --self-contained true -o publish
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: TopFix-win-x64
+          path: publish
+
+      - name: Tests
+        run: dotnet test tests/TopFix.Tests/TopFix.Tests.csproj -c Release
