@@ -161,6 +161,23 @@
                 </ui:NavigationView.PaneFooter>
             </ui:NavigationView>
 
+            <Border
+                x:Name="RemotePolicyBanner"
+                Margin="230,8,24,0"
+                Padding="14,10"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Top"
+                Panel.ZIndex="20"
+                Background="#7C2D12"
+                CornerRadius="8"
+                Visibility="Collapsed">
+                <TextBlock
+                    x:Name="RemotePolicyBannerText"
+                    Foreground="White"
+                    FontWeight="SemiBold"
+                    TextWrapping="Wrap" />
+            </Border>
+
             <!-- Bottom-right toasts (attached to ToastService in App.OnStartup). Also hosts the
                  persistent "update ready" prompt with a Restart action. -->
             <ui:SnackbarPresenter
