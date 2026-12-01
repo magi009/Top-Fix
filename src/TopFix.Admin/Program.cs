@@ -179,10 +179,21 @@ internal sealed class AdminForm : Form
             if (!string.Equals(permission.Trim(), "true", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("La cuenta no tiene permiso de administración en el repositorio.");
 
-            var json = await Http.GetStringAsync(PolicyUrl);
-            _policy = JsonSerializer.Deserialize<PolicyDocument>(json) ?? new PolicyDocument();
+            using var policyResponse = await Http.GetAsync(PolicyUrl);
+            if (policyResponse.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                // First run: the policy file is introduced by this feature and may not exist on main yet.
+                _policy = new PolicyDocument();
+                _authStatus.Text = $"Sesión verificada: {login.Trim()} · política inicial";
+            }
+            else
+            {
+                policyResponse.EnsureSuccessStatusCode();
+                var json = await policyResponse.Content.ReadAsStringAsync();
+                _policy = JsonSerializer.Deserialize<PolicyDocument>(json) ?? new PolicyDocument();
+                _authStatus.Text = $"Sesión verificada: {login.Trim()} · {Repository}";
+            }
             LoadControls();
-            _authStatus.Text = $"Sesión verificada: {login.Trim()} · {Repository}";
             _save.Enabled = true;
             SetServiceTogglesEnabled(true);
         }
@@ -239,7 +250,18 @@ internal sealed class AdminForm : Form
                     await RunGhAsync("release", "edit", tag, "--repo", Repository, "--draft=false");
             }
 
-            string sha = await RunGhAsync("api", $"/repos/{Repository}/contents/{PolicyPath}", "--jq", ".sha");
+            string sha;
+            try
+            {
+                sha = await RunGhAsync("api", $"/repos/{Repository}/contents/{PolicyPath}", "--jq", ".sha");
+            }
+            catch (InvalidOperationException ex) when (
+                ex.Message.Contains("404", StringComparison.OrdinalIgnoreCase) ||
+                ex.Message.Contains("Not Found", StringComparison.OrdinalIgnoreCase))
+            {
+                // The first save creates admin/policy.json on the repository's default branch.
+                sha = "";
+            }
             _policy = new PolicyDocument
             {
                 SchemaVersion = 1,
@@ -259,10 +281,19 @@ internal sealed class AdminForm : Form
 
             string json = JsonSerializer.Serialize(_policy, new JsonSerializerOptions { WriteIndented = true });
             string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
-            await RunGhAsync("api", "--method", "PUT", $"/repos/{Repository}/contents/{PolicyPath}",
-                "-f", "message=Update Top-Fix admin policy",
-                "-f", $"content={encoded}",
-                "-f", $"sha={sha.Trim()}");
+            if (string.IsNullOrWhiteSpace(sha))
+            {
+                await RunGhAsync("api", "--method", "PUT", $"/repos/{Repository}/contents/{PolicyPath}",
+                    "-f", "message=Create Top-Fix admin policy",
+                    "-f", $"content={encoded}");
+            }
+            else
+            {
+                await RunGhAsync("api", "--method", "PUT", $"/repos/{Repository}/contents/{PolicyPath}",
+                    "-f", "message=Update Top-Fix admin policy",
+                    "-f", $"content={encoded}",
+                    "-f", $"sha={sha.Trim()}");
+            }
 
             MessageBox.Show(this, publishingVersion
                     ? "La versión probada se publicó y la política se envió a los usuarios."
