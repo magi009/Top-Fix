@@ -76,7 +76,8 @@ internal sealed class UsersForm : Form
         actions.Controls.Add(_status);
         root.Controls.Add(actions, 0, 1);
 
-        AddColumn("Discord", nameof(AdminUserRow.Discord), 160);
+        AddColumn("Usuario Discord", nameof(AdminUserRow.Discord), 160);
+        AddColumn("Nombre visible", nameof(AdminUserRow.DisplayName), 160);
         AddColumn("ID de Discord", nameof(AdminUserRow.DiscordId), 160);
         AddColumn("Correo", nameof(AdminUserRow.Email), 190);
         AddColumn("Registrado", nameof(AdminUserRow.Registered), 140);
@@ -138,6 +139,7 @@ internal sealed class UsersForm : Form
                 {
                     UserId = user.UserId,
                     Discord = EmptyFallback(user.DiscordUsername, user.DisplayName, "Discord sin nombre"),
+                    DisplayName = user.DisplayName,
                     DiscordId = user.DiscordUserId,
                     Email = user.Email,
                     State = user.Online ? "Conectado" : "Desconectado",
@@ -360,6 +362,7 @@ internal sealed class UsersForm : Form
         [JsonPropertyName("display_name")] public string DisplayName { get; set; } = "";
         [JsonPropertyName("discord_user_id")] public string DiscordUserId { get; set; } = "";
         [JsonPropertyName("discord_username")] public string DiscordUsername { get; set; } = "";
+        [JsonPropertyName("display_name")] public string DisplayName { get; set; } = "";
         [JsonPropertyName("first_seen_at")] public string FirstSeenAt { get; set; } = "";
         [JsonPropertyName("last_seen_at")] public string LastSeenAt { get; set; } = "";
         [JsonPropertyName("enabled")] public bool Enabled { get; set; }
@@ -373,6 +376,7 @@ internal sealed class AdminUserRow
 {
     public string UserId { get; set; } = "";
     public string Discord { get; set; } = "";
+    public string DisplayName { get; set; } = "";
     public string DiscordId { get; set; } = "";
     public string Email { get; set; } = "";
     public string State { get; set; } = "";
