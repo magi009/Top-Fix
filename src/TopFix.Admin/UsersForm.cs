@@ -58,6 +58,9 @@ internal sealed class UsersForm : Form
         var connect = new Button { Text = "Conectar / guardar", AutoSize = true };
         connect.Click += async (_, _) => { SaveSettings(); await RefreshUsersAsync(); };
         fields.Controls.Add(connect);
+        var publish = new Button { Text = "Publicar configuración para la app de usuarios", AutoSize = true };
+        publish.Click += async (_, _) => await PublishPublicConfigAsync();
+        fields.Controls.Add(publish);
         root.Controls.Add(fields, 0, 0);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
@@ -200,6 +203,90 @@ internal sealed class UsersForm : Form
         {
             MessageBox.Show(this, ex.Message, "No se guardó el cambio", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    private async Task PublishPublicConfigAsync()
+    {
+        if (!HasConfig)
+        {
+            MessageBox.Show(this, "Completa una URL HTTPS, la anon key y la clave admin.", "Configuración incompleta",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        const string repository = "magi009/Top-Fix";
+        try
+        {
+            string login = (await RunGhAsync("api", "/user", "--jq", ".login")).Trim();
+            if (!string.Equals(login, "magi009", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"GitHub CLI está conectado como '{login}', no como magi009.");
+
+            string permission = (await RunGhAsync("api", $"/repos/{repository}", "--jq", ".permissions.admin")).Trim();
+            if (!string.Equals(permission, "true", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("La cuenta de GitHub CLI no tiene permiso de administración en Top-Fix.");
+
+            string json = JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                enabled = true,
+                supabaseUrl = _url.Text.Trim().TrimEnd('/'),
+                anonKey = _anonKey.Text.Trim(),
+            }, new JsonSerializerOptions { WriteIndented = true });
+            string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
+
+            string sha = "";
+            try
+            {
+                sha = (await RunGhAsync("api", $"/repos/{repository}/contents/admin/backend.json", "--jq", ".sha")).Trim();
+            }
+            catch (InvalidOperationException ex) when (
+                ex.Message.Contains("404", StringComparison.OrdinalIgnoreCase) ||
+                ex.Message.Contains("Not Found", StringComparison.OrdinalIgnoreCase))
+            {
+                // First publication creates the public client configuration.
+            }
+
+            var args = new List<string>
+            {
+                "api", "--method", "PUT", $"/repos/{repository}/contents/admin/backend.json",
+                "-f", "message=Configure Top-Fix public backend endpoint",
+                "-f", $"content={encoded}",
+            };
+            if (!string.IsNullOrWhiteSpace(sha)) { args.Add("-f"); args.Add($"sha={sha}"); }
+            await RunGhAsync(args.ToArray());
+
+            SaveSettings();
+            MessageBox.Show(this,
+                "La URL y la anon key públicas se publicaron para la app de usuarios. La clave admin no se publica.",
+                "Configuración publicada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "No se pudo publicar la configuración",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private static async Task<string> RunGhAsync(params string[] arguments)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("gh")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        foreach (string argument in arguments) start.ArgumentList.Add(argument);
+        using var process = System.Diagnostics.Process.Start(start)
+            ?? throw new InvalidOperationException("No se pudo iniciar GitHub CLI. Instala gh y ejecuta gh auth login.");
+        string stdout = await process.StandardOutput.ReadToEndAsync();
+        string stderr = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(stderr)
+                ? $"GitHub CLI terminó con código {process.ExitCode}."
+                : stderr.Trim());
+        return stdout;
     }
 
     private HttpRequestMessage CreateRequest(HttpMethod method)
