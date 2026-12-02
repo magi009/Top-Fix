@@ -220,8 +220,25 @@ public sealed class AdminPolicyService : BackgroundService
         return null;
     }
 
-    public bool AreAppUpdatesEnabled => Current.Services.AppUpdates;
-    public bool ArePluginUpdatesEnabled => Current.Services.PluginUpdates;
+    public bool AreAppUpdatesEnabled
+    {
+        get
+        {
+            lock (_sync)
+                return _current.Services.AppUpdates && _current.Services.OnlineServices &&
+                       _managed.Enabled && _managed.Services.AppUpdates && _managed.Services.OnlineServices;
+        }
+    }
+
+    public bool ArePluginUpdatesEnabled
+    {
+        get
+        {
+            lock (_sync)
+                return _current.Services.PluginUpdates && _current.Services.OnlineServices &&
+                       _managed.Enabled && _managed.Services.PluginUpdates && _managed.Services.OnlineServices;
+        }
+    }
 
     private static bool IsPluginUpdateUri(Uri uri) =>
         uri.AbsoluteUri.Contains("/madoiscool/LTSP", StringComparison.OrdinalIgnoreCase) ||
