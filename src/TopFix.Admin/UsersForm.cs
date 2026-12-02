@@ -362,7 +362,6 @@ internal sealed class UsersForm : Form
         [JsonPropertyName("display_name")] public string DisplayName { get; set; } = "";
         [JsonPropertyName("discord_user_id")] public string DiscordUserId { get; set; } = "";
         [JsonPropertyName("discord_username")] public string DiscordUsername { get; set; } = "";
-        [JsonPropertyName("display_name")] public string DisplayName { get; set; } = "";
         [JsonPropertyName("first_seen_at")] public string FirstSeenAt { get; set; } = "";
         [JsonPropertyName("last_seen_at")] public string LastSeenAt { get; set; } = "";
         [JsonPropertyName("enabled")] public bool Enabled { get; set; }
