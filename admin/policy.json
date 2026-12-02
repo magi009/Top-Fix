@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "updatedAtUtc": "2026-12-01T00:00:00Z",
+  "updatedAtUtc": "2026-12-02T00:21:22.3506815+00:00",
   "notice": "",
   "requireMinimumVersion": false,
   "minimumVersion": "",
   "services": {
+    "onlineServices": true,
     "accountAndLogin": true,
     "manifestDownloads": true,
     "pluginUpdates": true,
-    "appUpdates": true,
-    "onlineServices": true
+    "appUpdates": true
   }
 }
