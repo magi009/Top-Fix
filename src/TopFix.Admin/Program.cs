@@ -81,7 +81,7 @@ internal sealed class AdminForm : Form
         });
         layout.Controls.Add(new Label
         {
-            Text = "Los cambios se muestran en Top-Fix. No guardamos tokens ni claves en esta app.",
+            Text = "Los avisos se muestran en Top-Fix. La clave admin se guarda cifrada en Windows; nunca se publica.",
             AutoSize = true,
             MaximumSize = new Size(490, 0)
         });
