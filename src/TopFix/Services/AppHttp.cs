@@ -33,6 +33,9 @@ public static class AppHttp
     /// </remarks>
     public static Func<string>? ModeProvider { get; set; }
 
+    /// <summary>Returns a user-facing explanation when a remote service is administratively paused.</summary>
+    public static Func<Uri?, string?>? PolicyProvider { get; set; }
+
     private static readonly DohResolver Resolver = new();
 
     /// <summary>
@@ -55,9 +58,11 @@ public static class AppHttp
         ConnectCallback = ConnectAsync,
     };
 
+    private static readonly AdminPolicyHttpHandler PolicyHandler = new(Handler);
+
     /// <summary>A client on the shared handler. The handler is never disposed with the client.</summary>
     public static HttpClient Create(TimeSpan timeout, Uri? baseAddress = null) =>
-        new(Handler, disposeHandler: false) { Timeout = timeout, BaseAddress = baseAddress };
+        new(PolicyHandler, disposeHandler: false) { Timeout = timeout, BaseAddress = baseAddress };
 
     /// <summary>The shared handler, for the few callers that need a handler rather than a client.</summary>
     public static HttpMessageHandler SharedHandler => Handler;

@@ -51,6 +51,8 @@ public partial class App : Application
                 services.AddSingleton<AuthService>();
                 services.AddSingleton<LuaToolsApiClient>();
                 services.AddSingleton<HubcapService>();
+                services.AddSingleton<AdminPolicyService>();
+                services.AddHostedService(sp => sp.GetRequiredService<AdminPolicyService>());
                 services.AddSingleton<UpdateService>();
                 // Central download queue. Singleton + hosted service (same pattern as HttpServerService
                 // below): the hosted lifetime runs the scheduler pump, and view models resolve the same
@@ -197,11 +199,23 @@ public partial class App : Application
             try { await Updates.CheckAndStageAsync(); } catch { /* offline / not installed */ }
             if (Updates.HasStagedUpdate)
             {
+                var policy = _host.Services.GetRequiredService<AdminPolicyService>();
+                if (policy.IsBelowMinimumVersion())
+                {
+                    bool apply = Dispatcher.Invoke(() => MessageBox.Show(
+                        $"Para seguir utilizando Top-Fix debes actualizar a la versión {policy.Current.MinimumVersion}. ¿Actualizar ahora?",
+                        "Actualización obligatoria",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information) == MessageBoxResult.Yes);
+                    if (!apply) return;
+                }
                 Dispatcher.Invoke(() => Updates.ApplyAndRestart(new[] { "--minimized", "--tray-locked" }));
                 return;
             }
 
             // 2) No app update pending: safe to check/apply a plugin update against this (already-current) app.
+            var adminPolicy = _host.Services.GetRequiredService<AdminPolicyService>();
+            if (!adminPolicy.ArePluginUpdatesEnabled) return;
             try
             {
                 var installer = _host.Services.GetRequiredService<PluginInstallerService>();
@@ -258,6 +272,8 @@ public partial class App : Application
             Services.Downloads.HttpFileDownloader.SweepStale();
         });
 
+        var adminPolicy = _host.Services.GetRequiredService<AdminPolicyService>();
+        AppHttp.PolicyProvider = adminPolicy.GetBlockedReason;
         await _host.StartAsync();
 
         // Rewrite any pre-3-mode SelectedMode BEFORE anything reads it. UnlockerService.SelectedMode
@@ -282,6 +298,11 @@ public partial class App : Application
         settingsVm.RequestRestart = RelaunchApp;
 
         var window = _host.Services.GetRequiredService<MainWindow>();
+        adminPolicy.PolicyChanged += () =>
+        {
+            if (adminPolicy.IsBelowMinimumVersion())
+                _ = RunUpdateFlowAsync();
+        };
 
         // Turning off "Minimize to tray" while hidden in the tray → bring the window back.
         settingsVm.RequestShowWindow = () => Dispatcher.Invoke(window.RestoreFromTray);
@@ -487,7 +508,7 @@ public partial class App : Application
         // (--tray-locked). A manual / protocol / silent-install launch skips it, so the app never
         // auto-updates or restarts mid-manual-use. It only happens when Steam launches us. (Velopack only
         // updates to a STRICTLY HIGHER version, so every release must bump --packVersion.)
-        if (Program.SessionTrayLock)
+        if (Program.SessionTrayLock || adminPolicy.IsBelowMinimumVersion())
             _ = RunUpdateFlowAsync();
 
         // Background, non-blocking key donation (runs only when the setting is on; silent + deduped).
