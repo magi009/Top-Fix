@@ -79,8 +79,9 @@ internal sealed class UsersForm : Form
         AddColumn("Discord", nameof(AdminUserRow.Discord), 160);
         AddColumn("ID de Discord", nameof(AdminUserRow.DiscordId), 160);
         AddColumn("Correo", nameof(AdminUserRow.Email), 190);
-        AddColumn("Estado", nameof(AdminUserRow.State), 85);
-        AddColumn("Acceso", nameof(AdminUserRow.Access), 90);
+        AddColumn("Registrado", nameof(AdminUserRow.Registered), 140);
+        AddColumn("Estado", nameof(AdminUserRow.State), 100);
+        AddColumn("Acceso", nameof(AdminUserRow.Access), 100);
         AddColumn("Última conexión", nameof(AdminUserRow.LastSeen), 150);
         _grid.DataSource = _rows;
         root.Controls.Add(_grid, 0, 2);
@@ -141,6 +142,8 @@ internal sealed class UsersForm : Form
                     Email = user.Email,
                     State = user.Online ? "Conectado" : "Desconectado",
                     Access = user.Enabled ? "Activo" : "Desactivado",
+                    Registered = DateTimeOffset.TryParse(user.FirstSeenAt, out var registered)
+                        ? registered.ToLocalTime().ToString("g") : "—",
                     LastSeen = DateTimeOffset.TryParse(user.LastSeenAt, out var seen)
                         ? seen.ToLocalTime().ToString("g") : "—",
                     Enabled = user.Enabled,
@@ -357,6 +360,7 @@ internal sealed class UsersForm : Form
         [JsonPropertyName("display_name")] public string DisplayName { get; set; } = "";
         [JsonPropertyName("discord_user_id")] public string DiscordUserId { get; set; } = "";
         [JsonPropertyName("discord_username")] public string DiscordUsername { get; set; } = "";
+        [JsonPropertyName("first_seen_at")] public string FirstSeenAt { get; set; } = "";
         [JsonPropertyName("last_seen_at")] public string LastSeenAt { get; set; } = "";
         [JsonPropertyName("enabled")] public bool Enabled { get; set; }
         [JsonPropertyName("online")] public bool Online { get; set; }
@@ -373,6 +377,7 @@ internal sealed class AdminUserRow
     public string Email { get; set; } = "";
     public string State { get; set; } = "";
     public string Access { get; set; } = "";
+    public string Registered { get; set; } = "";
     public string LastSeen { get; set; } = "";
     public bool Enabled { get; set; }
     public string Notice { get; set; } = "";
