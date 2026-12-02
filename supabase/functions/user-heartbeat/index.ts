@@ -64,11 +64,11 @@ Deno.serve(async (request: Request) => {
     discordData.provider_id || discordData.sub || discord?.user_id || discord?.id || "",
   );
   const discordUsername = String(
-    discordData.global_name || discordData.username || metadata.global_name || metadata.full_name ||
-    metadata.name || email || "Discord",
+    discordData.username || metadata.username || discordData.global_name ||
+    metadata.global_name || metadata.full_name || metadata.name || email || "Discord",
   );
   const displayName = String(
-    metadata.global_name || metadata.full_name || metadata.name || discordUsername,
+    discordData.global_name || metadata.global_name || metadata.full_name || metadata.name || discordUsername,
   );
   const avatarUrl = String(discordData.avatar_url || metadata.avatar_url || "");
 
