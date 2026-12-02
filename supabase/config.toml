@@ -1,0 +1,7 @@
+project_id = "top-fix-control"
+
+[functions.user-heartbeat]
+verify_jwt = false
+
+[functions.admin-users]
+verify_jwt = false
