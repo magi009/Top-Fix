@@ -21,7 +21,11 @@ public sealed class AdminPolicyService : BackgroundService
     private ManagedUserPolicy _managed = new();
     private readonly AuthService _auth;
 
-    public AdminPolicyService(AuthService auth) => _auth = auth;
+    public AdminPolicyService(AuthService auth)
+    {
+        _auth = auth;
+        _auth.AuthStateChanged += () => _ = RefreshManagedUserAsync(CancellationToken.None);
+    }
 
     private sealed class BackendConfig
     {
