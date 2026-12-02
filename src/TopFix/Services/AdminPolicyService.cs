@@ -187,7 +187,15 @@ public sealed class AdminPolicyService : BackgroundService
         ManagedUserPolicy managed;
         lock (_sync) managed = _managed;
 
-        if (!managed.Enabled)
+        string host = uri.Host;
+        string path = uri.AbsolutePath;
+        bool isAccountAuth = host.Equals("db.lua.tools", StringComparison.OrdinalIgnoreCase) ||
+            (host.Equals("lua.tools", StringComparison.OrdinalIgnoreCase) &&
+             path.StartsWith("/api/auth", StringComparison.OrdinalIgnoreCase));
+
+        // Keep sign-in reachable so an account re-enabled by the admin can recover without restarting.
+        // A disabled account is still blocked from all managed services and is denied again at heartbeat.
+        if (!managed.Enabled && !isAccountAuth)
             return string.IsNullOrWhiteSpace(managed.Notice)
                 ? "Tu acceso a Top-Fix está temporalmente desactivado."
                 : managed.Notice;
@@ -196,9 +204,6 @@ public sealed class AdminPolicyService : BackgroundService
 
         if (!policy.Services.OnlineServices || !managed.Services.OnlineServices)
             return "Los servicios en línea de Top-Fix están temporalmente en mantenimiento. " + policy.Notice + " " + managed.Notice;
-
-        string host = uri.Host;
-        string path = uri.AbsolutePath;
 
         if ((!policy.Services.AccountAndLogin || !managed.Services.AccountAndLogin) &&
             (host.Equals("db.lua.tools", StringComparison.OrdinalIgnoreCase) ||
