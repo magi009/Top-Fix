@@ -91,6 +91,10 @@ internal sealed class AdminForm : Form
         auth.Click += async (_, _) => await VerifyAndLoadAsync();
         layout.Controls.Add(auth);
 
+        var users = new Button { Text = "Usuarios conectados · Discord", AutoSize = true };
+        users.Click += (_, _) => new UsersForm().ShowDialog(this);
+        layout.Controls.Add(users);
+
         layout.Controls.Add(new Label { Text = "Servicios (pulsa Activar o Desactivar)", AutoSize = true, Font = new Font(Font, FontStyle.Bold) });
         _serviceToggles.Add(AddServiceToggle(layout, "Todos los servicios en línea",
             () => _services.OnlineServices, () => _services.OnlineServices = !_services.OnlineServices));
