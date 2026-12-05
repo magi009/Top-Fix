@@ -499,6 +499,15 @@ public partial class App : Application
                 if (configured) cache.OnboardingComplete = true;
                 else main.Onboarding.IsOpen = true;
             }
+
+            // The Admin executable is separate; the client only completes its Discord-backed
+            // profile and sends session heartbeats to the shared backend. Require this profile on
+            // existing installs too, without replaying the first-run install choices.
+            if (!cache.UserProfileComplete || adminPolicy.IsUserProfileRequired)
+            {
+                main.Onboarding.ProfileSetupOnly = cache.OnboardingComplete;
+                main.Onboarding.IsOpen = true;
+            }
         }
 
         if (url is not null)

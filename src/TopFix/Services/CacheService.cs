@@ -35,6 +35,12 @@ public class CacheData
     // already set up. Kept in cache (not settings). It's app bookkeeping, not a user preference.
     public bool OnboardingComplete { get; set; }
 
+    // ── User profile and presence ──
+    public string? ProfileUsername { get; set; }
+    public string? AvatarId { get; set; }
+    public bool IpLoggingAccepted { get; set; }
+    public string? InstallationId { get; set; }
+
     // ── Downloads tab history ────────────────────────────────────────
     // Finished downloads shown in the Downloads tab, newest first, capped. Records only: a queued job
     // holds delegates and can't be serialized, so nothing here is resumable.
@@ -224,6 +230,36 @@ public class CacheService
         set { _cache.OnboardingComplete = value; Save(); }
     }
 
+    public string ProfileUsername
+    {
+        get => _cache.ProfileUsername ?? "";
+        set { _cache.ProfileUsername = string.IsNullOrWhiteSpace(value) ? null : value.Trim(); Save(); }
+    }
+
+    public string AvatarId
+    {
+        get => _cache.AvatarId ?? "";
+        set { _cache.AvatarId = string.IsNullOrWhiteSpace(value) ? null : value.Trim(); Save(); }
+    }
+
+    public bool IpLoggingAccepted
+    {
+        get => _cache.IpLoggingAccepted;
+        set { _cache.IpLoggingAccepted = value; Save(); }
+    }
+
+    /// <summary>Stable per-install identifier used to show active app sessions. It is not a credential.</summary>
+    public string GetInstallationId()
+    {
+        if (Guid.TryParse(_cache.InstallationId, out var existing)) return existing.ToString("D");
+        _cache.InstallationId = Guid.NewGuid().ToString("D");
+        Save();
+        return _cache.InstallationId;
+    }
+
+    public bool UserProfileComplete =>
+        !string.IsNullOrWhiteSpace(ProfileUsername) && !string.IsNullOrWhiteSpace(AvatarId) && IpLoggingAccepted;
+
     private void Load()
     {
         try
@@ -252,6 +288,10 @@ public class CacheService
             && _cache.HardwareAppIdsFetchedAtMs == 0
             && _cache.LoadedAppIds.Count == 0
             && !_cache.OnboardingComplete
+            && _cache.ProfileUsername is null
+            && _cache.AvatarId is null
+            && !_cache.IpLoggingAccepted
+            && _cache.InstallationId is null
             && _cache.DownloadHistory.Count == 0
             && _cache.DepotDownloaderVersion is null
             && _cache.DepotDownloaderCheckedAtMs == 0
