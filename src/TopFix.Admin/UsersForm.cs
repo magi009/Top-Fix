@@ -152,12 +152,13 @@ internal sealed class UsersForm : Form
                     ActiveIps = string.Join(", ", (user.Sessions ?? []).Select(s => s.IpAddress)
                         .Where(ip => !string.IsNullOrWhiteSpace(ip)).Distinct()),
                     SessionCount = (user.Sessions ?? []).Count.ToString(),
-                    Access = user.Enabled ? "Activo" : "Desactivado",
+                    Access = !user.AdminApproved ? "Pendiente" : user.Enabled ? "Activo" : "Desactivado",
                     Registered = DateTimeOffset.TryParse(user.FirstSeenAt, out var registered)
                         ? registered.ToLocalTime().ToString("g") : "—",
                     LastSeen = DateTimeOffset.TryParse(user.LastSeenAt, out var seen)
                         ? seen.ToLocalTime().ToString("g") : "—",
-                    Enabled = user.Enabled,
+                    Enabled = user.AdminApproved && user.Enabled,
+                    AdminApproved = user.AdminApproved,
                     Notice = user.Notice ?? "",
                     Services = user.Services ?? new Dictionary<string, bool>(),
                 });
@@ -182,7 +183,7 @@ internal sealed class UsersForm : Form
         if (SelectedUser() is not { } user) { MessageBox.Show(this, "Selecciona un usuario."); return; }
         bool enabled = !user.Enabled;
         string message = enabled
-            ? $"¿Reactivar a {user.Discord}?"
+            ? (user.AdminApproved ? $"¿Reactivar a {user.Discord}?" : $"¿Aprobar y activar a {user.Profile} ({user.Discord})?")
             : $"¿Desactivar a {user.Profile} ({user.Discord})? Los clientes conectados recibirán el bloqueo en un máximo aproximado de 10 segundos.";
         if (MessageBox.Show(this, message, "Confirmar", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return;
@@ -383,6 +384,7 @@ internal sealed class UsersForm : Form
         [JsonPropertyName("first_seen_at")] public string FirstSeenAt { get; set; } = "";
         [JsonPropertyName("last_seen_at")] public string LastSeenAt { get; set; } = "";
         [JsonPropertyName("enabled")] public bool Enabled { get; set; }
+        [JsonPropertyName("admin_approved")] public bool AdminApproved { get; set; }
         [JsonPropertyName("online")] public bool Online { get; set; }
         [JsonPropertyName("notice")] public string Notice { get; set; } = "";
         [JsonPropertyName("services")] public Dictionary<string, bool>? Services { get; set; }
@@ -412,6 +414,7 @@ internal sealed class AdminUserRow
     public string Registered { get; set; } = "";
     public string LastSeen { get; set; } = "";
     public bool Enabled { get; set; }
+    public bool AdminApproved { get; set; }
     public string Notice { get; set; } = "";
     public Dictionary<string, bool> Services { get; set; } = new();
 }

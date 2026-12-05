@@ -112,7 +112,7 @@ Deno.serve(async (request: Request) => {
 
   const { data: existing, error: existingError } = await db
     .from("topfix_managed_users")
-    .select("profile_username,avatar_id,ip_logging_consent_at")
+    .select("profile_username,avatar_id,ip_logging_consent_at,admin_approved,enabled,notice")
     .eq("user_id", userId)
     .maybeSingle();
   if (existingError) return reply({ error: "presence_read_failed" }, 503);
@@ -134,6 +134,10 @@ Deno.serve(async (request: Request) => {
     last_seen_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
+  if (!existing || existing.admin_approved !== true) {
+    userRecord.enabled = false;
+    userRecord.notice = "Tu cuenta está pendiente de aprobación por el administrador.";
+  }
   if (!existing?.profile_username && requestedUsername) userRecord.profile_username = requestedUsername;
   if (!existing?.avatar_id && requestedAvatar) userRecord.avatar_id = requestedAvatar;
   if (!existing?.ip_logging_consent_at && body.ipLoggingAccepted === true)
@@ -142,7 +146,7 @@ Deno.serve(async (request: Request) => {
   const { data, error } = await db
     .from("topfix_managed_users")
     .upsert(userRecord, { onConflict: "user_id" })
-    .select("enabled,notice,services,profile_username,avatar_id,ip_logging_consent_at")
+    .select("enabled,admin_approved,notice,services,profile_username,avatar_id,ip_logging_consent_at")
     .single();
 
   if (error?.code === "23505") return reply({ error: "username_taken", profileRequired: true }, 409);

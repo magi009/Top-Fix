@@ -8,7 +8,8 @@ to this backend. No separate Top-Fix password is introduced.
 
 1. Create a Supabase project owned by the Top-Fix maintainer.
 2. Apply `migrations/20261202000000_topfix_user_management.sql` in the SQL editor or with the Supabase CLI.
-   It creates the managed user and near-live session tables. The username is unique case-insensitively.
+   It creates the managed user and near-live session tables. New and pre-existing accounts remain
+   unapproved until an Admin operator explicitly activates them. The username is unique case-insensitively.
 3. Set Edge Function secrets in the Supabase dashboard (Project Settings → Edge Functions → Secrets):
 
    - `SOURCE_AUTH_URL`: `https://db.lua.tools`
@@ -25,9 +26,10 @@ to this backend. No separate Top-Fix password is introduced.
 5. Configure the public project URL and anon key in the client/admin apps. The anon key is public;
    the admin key is not. The admin app must ask for the admin key and store it using Windows DPAPI.
 6. The user app requires Discord sign-in, a unique display name, an avatar, and acknowledgement that
-   the current IP is visible to the administrator. It sends a heartbeat every 10 seconds while running.
-   The Admin executable is configured separately and lists the Discord identity, selected alias, and
-   active IP/session count. Deactivation is account-scoped by the verified Discord-backed user ID.
+   the current IP is visible to the administrator. It sends a heartbeat every 10 seconds while running,
+   but remains blocked until the Admin executable approves the account. Admin is configured separately
+   and lists the Discord identity, selected alias, and active IP/session count. Approval and revocation
+   are account-scoped by the verified Discord-backed user ID.
 
 ## Limits and privacy
 

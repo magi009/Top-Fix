@@ -54,8 +54,8 @@ public sealed class AdminPolicyService : BackgroundService
 
     private sealed class ManagedUserPolicy
     {
-        public bool Enabled { get; set; } = true;
-        public string Notice { get; set; } = "";
+        public bool Enabled { get; set; }
+        public string Notice { get; set; } = "Tu cuenta necesita aprobación del administrador para activar Top-Fix.";
         public AdminServicePolicy Services { get; set; } = new();
         public bool ProfileRequired { get; set; }
     }
@@ -183,9 +183,8 @@ public sealed class AdminPolicyService : BackgroundService
             }
             if (changed) PolicyChanged?.Invoke();
 
-            // Deactivation is visible and local: clear the stored Discord-backed session.
-            // The app never attempts to unlink or modify the external Discord identity.
-            if (!incoming.Enabled) _auth.SignOut();
+            // Keep Discord auth so a pending user can finish their profile and an approved user can
+            // resume without a forced re-login. Managed service requests remain blocked meanwhile.
             return incoming.ProfileRequired ? "Completa tu perfil para continuar." : null;
         }
         catch

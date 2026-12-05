@@ -48,7 +48,7 @@ Deno.serve(async (request: Request) => {
   if (request.method === "GET") {
     const { data, error } = await db
       .from("topfix_managed_users")
-      .select("user_id,email,display_name,discord_user_id,discord_username,discord_avatar_url,profile_username,avatar_id,first_seen_at,last_seen_at,enabled,notice,services,updated_at")
+      .select("user_id,email,display_name,discord_user_id,discord_username,discord_avatar_url,profile_username,avatar_id,admin_approved,first_seen_at,last_seen_at,enabled,notice,services,updated_at")
       .order("last_seen_at", { ascending: false })
       .limit(2000);
 
@@ -101,7 +101,10 @@ Deno.serve(async (request: Request) => {
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return reply({ error: "invalid_user_id" }, 400);
 
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  if (typeof body.enabled === "boolean") updates.enabled = body.enabled;
+  if (typeof body.enabled === "boolean") {
+    updates.enabled = body.enabled;
+    updates.admin_approved = true;
+  }
   if (typeof body.notice === "string") updates.notice = body.notice.slice(0, 500);
   if (body.services !== undefined) {
     if (!isServiceOverrides(body.services)) return reply({ error: "invalid_services" }, 400);
@@ -114,7 +117,7 @@ Deno.serve(async (request: Request) => {
     .from("topfix_managed_users")
     .update(updates)
     .eq("user_id", userId)
-    .select("user_id,enabled,notice,services")
+    .select("user_id,enabled,admin_approved,notice,services")
     .single();
 
   if (error || !data) return reply({ error: "user_update_failed" }, 404);

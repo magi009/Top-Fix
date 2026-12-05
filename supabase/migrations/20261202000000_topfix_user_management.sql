@@ -8,9 +8,10 @@ create table if not exists public.topfix_managed_users (
     profile_username text,
     avatar_id text,
     ip_logging_consent_at timestamptz,
+    admin_approved boolean not null default false,
     first_seen_at timestamptz not null default now(),
     last_seen_at timestamptz not null default now(),
-    enabled boolean not null default true,
+    enabled boolean not null default false,
     notice text not null default '',
     services jsonb not null default
         '{"onlineServices":true,"accountAndLogin":true,"manifestDownloads":true,"pluginUpdates":true,"appUpdates":true}'::jsonb,
@@ -20,7 +21,10 @@ create table if not exists public.topfix_managed_users (
 alter table public.topfix_managed_users
     add column if not exists profile_username text,
     add column if not exists avatar_id text,
-    add column if not exists ip_logging_consent_at timestamptz;
+    add column if not exists ip_logging_consent_at timestamptz,
+    add column if not exists admin_approved boolean not null default false;
+
+alter table public.topfix_managed_users alter column enabled set default false;
 
 create index if not exists topfix_managed_users_last_seen_idx
     on public.topfix_managed_users (last_seen_at desc);
