@@ -9,13 +9,15 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly SettingsService _settings;
     private readonly AdminPolicyService _adminPolicy;
+    private readonly CacheService _cache;
     private System.Windows.Forms.NotifyIcon? _trayIcon;
     private bool _reallyExiting; // true once the user picks tray "Exit". Lets the close go through
 
-    public MainWindow(MainViewModel viewModel, IServiceProvider services, SettingsService settings, AdminPolicyService adminPolicy)
+    public MainWindow(MainViewModel viewModel, IServiceProvider services, SettingsService settings, AdminPolicyService adminPolicy, CacheService cache)
     {
         _settings = settings;
         _adminPolicy = adminPolicy;
+        _cache = cache;
         InitializeComponent();
         DataContext = viewModel;
 
@@ -48,6 +50,23 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         RemotePolicyBanner.Visibility = string.IsNullOrWhiteSpace(notice)
             ? Visibility.Collapsed
             : Visibility.Visible;
+
+        if (DataContext is MainViewModel viewModel && _cache.OnboardingComplete)
+        {
+            if (_adminPolicy.IsUserProfileRequired)
+            {
+                viewModel.Onboarding.ProfileSetupOnly = true;
+                viewModel.Onboarding.IsOpen = true;
+            }
+            else if (viewModel.Onboarding.ProfileSetupOnly)
+            {
+                // The server may have restored an existing profile to a new installation.
+                viewModel.Onboarding.ProfileUsername = _cache.ProfileUsername;
+                viewModel.Onboarding.SelectedAvatarId = _cache.AvatarId;
+                viewModel.Onboarding.IpLoggingAccepted = _cache.IpLoggingAccepted;
+                viewModel.Onboarding.IsOpen = false;
+            }
+        }
     }
 
     // ── System tray ─────────────────────────────────────────────────

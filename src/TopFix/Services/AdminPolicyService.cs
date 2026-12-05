@@ -20,10 +20,12 @@ public sealed class AdminPolicyService : BackgroundService
     private AdminPolicyDocument _current = new();
     private ManagedUserPolicy _managed = new();
     private readonly AuthService _auth;
+    private readonly CacheService _cache;
 
-    public AdminPolicyService(AuthService auth)
+    public AdminPolicyService(AuthService auth, CacheService cache)
     {
         _auth = auth;
+        _cache = cache;
         _auth.AuthStateChanged += () => _ = RefreshManagedUserAsync(CancellationToken.None);
     }
 
@@ -39,6 +41,15 @@ public sealed class AdminPolicyService : BackgroundService
         [JsonPropertyName("enabled")] public bool Enabled { get; set; } = true;
         [JsonPropertyName("notice")] public string Notice { get; set; } = "";
         [JsonPropertyName("services")] public AdminServicePolicy Services { get; set; } = new();
+        [JsonPropertyName("profileRequired")] public bool ProfileRequired { get; set; }
+        [JsonPropertyName("profile")] public UserProfileResponse Profile { get; set; } = new();
+    }
+
+    private sealed class UserProfileResponse
+    {
+        [JsonPropertyName("username")] public string Username { get; set; } = "";
+        [JsonPropertyName("avatarId")] public string AvatarId { get; set; } = "";
+        [JsonPropertyName("ipLoggingAccepted")] public bool IpLoggingAccepted { get; set; }
     }
 
     private sealed class ManagedUserPolicy
@@ -46,6 +57,7 @@ public sealed class AdminPolicyService : BackgroundService
         public bool Enabled { get; set; } = true;
         public string Notice { get; set; } = "";
         public AdminServicePolicy Services { get; set; } = new();
+        public bool ProfileRequired { get; set; }
     }
 
     public event Action? PolicyChanged;
@@ -56,6 +68,12 @@ public sealed class AdminPolicyService : BackgroundService
     }
 
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
+    {
+        await RefreshPublicPolicyAsync(cancellationToken);
+        _ = await RefreshManagedUserAsync(cancellationToken);
+    }
+
+    private async Task RefreshPublicPolicyAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -77,12 +95,30 @@ public sealed class AdminPolicyService : BackgroundService
             // Keep the last valid global policy if GitHub is temporarily unavailable.
         }
 
-        await RefreshManagedUserAsync(cancellationToken);
     }
 
-    private async Task RefreshManagedUserAsync(CancellationToken cancellationToken)
+    public bool IsUserProfileRequired
     {
-        if (!_auth.IsSignedIn) return; // Preserve a disabled user's visible notice after local sign-out.
+        get { lock (_sync) return _managed.ProfileRequired || !_cache.UserProfileComplete; }
+    }
+
+    public async Task<string?> SaveUserProfileAsync(
+        string username, string avatarId, bool ipLoggingAccepted,
+        CancellationToken cancellationToken = default)
+    {
+        _cache.ProfileUsername = username.Trim();
+        _cache.AvatarId = avatarId;
+        _cache.IpLoggingAccepted = ipLoggingAccepted;
+        string? error = await RefreshManagedUserAsync(cancellationToken);
+        if (error is not null) return error;
+        if (!_auth.IsSignedIn)
+            return "Tu acceso está desactivado. Contacta al administrador para reactivarlo.";
+        return IsUserProfileRequired ? "El servidor no confirmó el perfil. Vuelve a intentarlo." : null;
+    }
+
+    private async Task<string?> RefreshManagedUserAsync(CancellationToken cancellationToken)
+    {
+        if (!_auth.IsSignedIn) return "Inicia sesión con Discord para guardar tu perfil.";
 
         try
         {
@@ -91,20 +127,46 @@ public sealed class AdminPolicyService : BackgroundService
             if (config is null || !config.Enabled ||
                 !Uri.TryCreate(config.SupabaseUrl, UriKind.Absolute, out var baseUri) ||
                 baseUri.Scheme != Uri.UriSchemeHttps || string.IsNullOrWhiteSpace(config.AnonKey))
-                return;
+                return "El backend de administración aún no está configurado.";
 
             string accessToken = await _auth.GetValidAccessTokenAsync();
             using var request = new HttpRequestMessage(HttpMethod.Post,
                 new Uri(baseUri, "/functions/v1/user-heartbeat"));
             request.Headers.TryAddWithoutValidation("apikey", config.AnonKey);
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
-            request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+            request.Content = new StringContent(JsonSerializer.Serialize(new
+            {
+                sessionId = _cache.GetInstallationId(),
+                profileUsername = _cache.ProfileUsername,
+                avatarId = _cache.AvatarId,
+                ipLoggingAccepted = _cache.IpLoggingAccepted,
+                clientVersion = typeof(AppConfig).Assembly.GetName().Version?.ToString() ?? "",
+            }), Encoding.UTF8, "application/json");
 
             using var response = await PolicyHttp.SendAsync(request, cancellationToken);
-            if (!response.IsSuccessStatusCode) return; // An outage must not sign users out.
             string responseJson = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                string? code = null;
+                try { code = JsonDocument.Parse(responseJson).RootElement.GetProperty("error").GetString(); }
+                catch { /* use the status fallback below */ }
+                return code switch
+                {
+                    "username_taken" => "Ese nombre de usuario ya está en uso. Elige otro.",
+                    "invalid_username" => "Usa entre 3 y 24 letras, números o guiones bajos.",
+                    "invalid_avatar" => "Selecciona uno de los avatares disponibles.",
+                    "auth_source_not_configured" => "El backend de administración no terminó de configurarse.",
+                    _ => $"No se pudo sincronizar el perfil (HTTP {(int)response.StatusCode}). Inténtalo otra vez.",
+                };
+            }
             var incoming = JsonSerializer.Deserialize<HeartbeatResponse>(responseJson);
-            if (incoming is null || incoming.Services is null) return;
+            if (incoming is null || incoming.Services is null) return "Respuesta incompleta del servidor.";
+
+            if (!string.IsNullOrWhiteSpace(incoming.Profile.Username))
+                _cache.ProfileUsername = incoming.Profile.Username;
+            if (!string.IsNullOrWhiteSpace(incoming.Profile.AvatarId))
+                _cache.AvatarId = incoming.Profile.AvatarId;
+            if (incoming.Profile.IpLoggingAccepted) _cache.IpLoggingAccepted = true;
 
             bool changed;
             lock (_sync)
@@ -114,6 +176,7 @@ public sealed class AdminPolicyService : BackgroundService
                     Enabled = incoming.Enabled,
                     Notice = incoming.Notice ?? "",
                     Services = incoming.Services,
+                    ProfileRequired = incoming.ProfileRequired,
                 };
                 changed = JsonSerializer.Serialize(_managed) != JsonSerializer.Serialize(next);
                 _managed = next;
@@ -123,10 +186,12 @@ public sealed class AdminPolicyService : BackgroundService
             // Deactivation is visible and local: clear the stored Discord-backed session.
             // The app never attempts to unlink or modify the external Discord identity.
             if (!incoming.Enabled) _auth.SignOut();
+            return incoming.ProfileRequired ? "Completa tu perfil para continuar." : null;
         }
         catch
         {
             // Preserve the last known state on a temporary network failure.
+            return "No se pudo conectar con el backend. Comprueba Internet e inténtalo de nuevo.";
         }
     }
 
@@ -141,6 +206,8 @@ public sealed class AdminPolicyService : BackgroundService
                 return string.IsNullOrWhiteSpace(managed.Notice)
                     ? "Tu acceso a Top-Fix está temporalmente desactivado."
                     : managed.Notice;
+            if (managed.ProfileRequired)
+                return "Completa tu perfil de usuario para seguir utilizando Top-Fix.";
             if (IsBelowMinimumVersion(policy))
                 return $"Para seguir utilizando Top-Fix debes actualizar a la versión {policy.MinimumVersion}. " +
                        "La actualización se está comprobando; intenta abrir Steam para completar el instalador.";
@@ -199,6 +266,8 @@ public sealed class AdminPolicyService : BackgroundService
             return string.IsNullOrWhiteSpace(managed.Notice)
                 ? "Tu acceso a Top-Fix está temporalmente desactivado."
                 : managed.Notice;
+        if (managed.ProfileRequired && !isAccountAuth)
+            return "Completa tu perfil de usuario para seguir utilizando Top-Fix.";
         if (IsBelowMinimumVersion(policy))
             return $"Top-Fix requiere la versión {policy.MinimumVersion}. Actualiza para continuar.";
 
@@ -252,9 +321,17 @@ public sealed class AdminPolicyService : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await RefreshAsync(stoppingToken);
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        var lastPublicRefresh = DateTimeOffset.UtcNow;
         while (await timer.WaitForNextTickAsync(stoppingToken))
-            await RefreshAsync(stoppingToken);
+        {
+            _ = await RefreshManagedUserAsync(stoppingToken);
+            if (DateTimeOffset.UtcNow - lastPublicRefresh >= TimeSpan.FromMinutes(1))
+            {
+                await RefreshPublicPolicyAsync(stoppingToken);
+                lastPublicRefresh = DateTimeOffset.UtcNow;
+            }
+        }
     }
 }
 

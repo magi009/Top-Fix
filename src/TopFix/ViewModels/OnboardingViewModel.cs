@@ -14,17 +14,19 @@ public partial class OnboardingViewModel : ObservableObject
 {
     private readonly AuthService _auth;
     private readonly CacheService _cache;
+    private readonly AdminPolicyService _adminPolicy;
     private readonly SettingsService _settings;
     private readonly UnlockerService _unlocker;
     private readonly SteamService _steam;
     private readonly PluginInstallerService _installer;
     private readonly ToastService _toast;
 
-    public OnboardingViewModel(AuthService auth, CacheService cache, SettingsService settings,
+    public OnboardingViewModel(AuthService auth, CacheService cache, AdminPolicyService adminPolicy, SettingsService settings,
         UnlockerService unlocker, SteamService steam, PluginInstallerService installer, ToastService toast)
     {
         _auth = auth;
         _cache = cache;
+        _adminPolicy = adminPolicy;
         _settings = settings;
         _unlocker = unlocker;
         _steam = steam;
@@ -32,6 +34,9 @@ public partial class OnboardingViewModel : ObservableObject
         _toast = toast;
         _auth.AuthStateChanged += () => IsSignedIn = _auth.IsSignedIn;
         IsSignedIn = _auth.IsSignedIn;
+        ProfileUsername = _cache.ProfileUsername;
+        SelectedAvatarId = string.IsNullOrWhiteSpace(_cache.AvatarId) ? "fox" : _cache.AvatarId;
+        IpLoggingAccepted = _cache.IpLoggingAccepted;
     }
 
     /// <summary>Whether the overlay is visible. Set true by App on a fresh first launch.</summary>
@@ -43,10 +48,28 @@ public partial class OnboardingViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGuest))]
+    [NotifyPropertyChangedFor(nameof(CanFinish))]
     private bool _isSignedIn;
     public bool IsGuest => !IsSignedIn;
 
     [ObservableProperty] private bool _isSigningIn;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanFinish))]
+    private string _profileUsername = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanFinish))]
+    [NotifyPropertyChangedFor(nameof(SelectedAvatarEmoji))]
+    private string _selectedAvatarId = "fox";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanFinish))]
+    private bool _ipLoggingAccepted;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanFinish))]
+    private bool _profileSetupOnly;
 
     // The two yes/no choices: both default to "yes".
     [ObservableProperty] private bool _applyRecommended = true;
@@ -54,8 +77,20 @@ public partial class OnboardingViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotBusy))]
+    [NotifyPropertyChangedFor(nameof(CanFinish))]
     private bool _isBusy;
     public bool NotBusy => !IsBusy;
+    public bool CanFinish => IsSignedIn && !IsBusy &&
+        System.Text.RegularExpressions.Regex.IsMatch(ProfileUsername.Trim(), "^[a-zA-Z0-9_]{3,24}$") &&
+        !string.IsNullOrWhiteSpace(SelectedAvatarId) && IpLoggingAccepted;
+
+    public IReadOnlyList<AvatarOption> AvatarOptions { get; } =
+    [
+        new("fox", "🦊"), new("cat", "🐱"), new("panda", "🐼"), new("frog", "🐸"),
+        new("penguin", "🐧"), new("owl", "🦉"), new("robot", "🤖"), new("star", "⭐"),
+    ];
+
+    public string SelectedAvatarEmoji => AvatarOptions.FirstOrDefault(x => x.Id == SelectedAvatarId)?.Emoji ?? "🦊";
 
     /// <summary>Sign-in error text (shown under the sign-in button); null when none.</summary>
     [ObservableProperty] private string? _statusLine;
@@ -65,6 +100,9 @@ public partial class OnboardingViewModel : ObservableObject
 
     [RelayCommand]
     private void SetInstallPlugin(bool value) => InstallPlugin = value;
+
+    [RelayCommand]
+    private void SelectAvatar(string avatarId) => SelectedAvatarId = avatarId;
 
     [RelayCommand]
     private async Task SignIn()
@@ -81,16 +119,30 @@ public partial class OnboardingViewModel : ObservableObject
     /// actions in the background. Closing first means a long-running (Steam-restarting) install can never
     /// leave the welcome dialog stuck.</summary>
     [RelayCommand]
-    private void Finish()
+    private async Task Finish()
     {
-        if (IsBusy) return;
+        if (!CanFinish) return;
+        IsBusy = true;
+        StatusLine = null;
+        try
+        {
+            string? error = await _adminPolicy.SaveUserProfileAsync(
+                ProfileUsername, SelectedAvatarId, IpLoggingAccepted);
+            if (error is not null)
+            {
+                StatusLine = error;
+                return;
+            }
+        }
+        finally { IsBusy = false; }
+
         bool applyRecommended = ApplyRecommended;
         bool installPlugin = InstallPlugin;
 
-        _cache.OnboardingComplete = true; // seen, never show again
+        _cache.OnboardingComplete = true;
         IsOpen = false;                    // dismiss now, before any slow work
 
-        if (applyRecommended || installPlugin)
+        if (!ProfileSetupOnly && (applyRecommended || installPlugin))
             _ = ApplyChoicesAsync(applyRecommended, installPlugin);
     }
 
@@ -138,3 +190,5 @@ public partial class OnboardingViewModel : ObservableObject
         }
     }
 }
+
+public sealed record AvatarOption(string Id, string Emoji);

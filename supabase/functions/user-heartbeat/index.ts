@@ -19,12 +19,26 @@ const defaultServices = {
   pluginUpdates: true,
   appUpdates: true,
 };
+const avatarIds = new Set(["fox", "cat", "panda", "frog", "penguin", "owl", "robot", "star"]);
+const usernamePattern = /^[a-zA-Z0-9_]{3,24}$/;
 
 function reply(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...cors, "Content-Type": "application/json" },
   });
+}
+
+function isIpAddress(value: string): boolean {
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(value))
+    return value.split(".").every((part) => Number(part) >= 0 && Number(part) <= 255);
+  return value.includes(":") && /^[0-9a-f:]+$/i.test(value) && value.length <= 45;
+}
+
+function clientIp(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "";
+  const candidate = request.headers.get("cf-connecting-ip")?.trim() || forwarded;
+  return isIpAddress(candidate) ? candidate : "";
 }
 
 Deno.serve(async (request: Request) => {
@@ -36,8 +50,18 @@ Deno.serve(async (request: Request) => {
   const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) return reply({ error: "sign_in_required" }, 401);
 
+  let body: Record<string, unknown>;
+  try {
+    const parsed = await request.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      return reply({ error: "invalid_json" }, 400);
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return reply({ error: "invalid_json" }, 400);
+  }
+
   // Verify the Discord-backed Supabase session against the existing auth service.
-  // Never trust the email or Discord identity supplied by the desktop client.
+  // Never trust the email or provider identity supplied by the desktop client.
   let user: Record<string, unknown>;
   try {
     const response = await fetch(`${sourceAuthUrl}/auth/v1/user`, {
@@ -52,6 +76,20 @@ Deno.serve(async (request: Request) => {
   const userId = typeof user.id === "string" ? user.id : "";
   const email = typeof user.email === "string" ? user.email : "";
   if (!userId || !/^[0-9a-f-]{36}$/i.test(userId)) return reply({ error: "invalid_identity" }, 401);
+
+  const sessionId = typeof body.sessionId === "string" && /^[0-9a-f-]{36}$/i.test(body.sessionId)
+    ? body.sessionId
+    : "";
+  if (!sessionId) return reply({ error: "invalid_session_id" }, 400);
+
+  const requestedUsername = typeof body.profileUsername === "string"
+    ? body.profileUsername.trim()
+    : "";
+  const requestedAvatar = typeof body.avatarId === "string" ? body.avatarId : "";
+  if (requestedUsername && !usernamePattern.test(requestedUsername))
+    return reply({ error: "invalid_username", profileRequired: true }, 400);
+  if (requestedAvatar && !avatarIds.has(requestedAvatar))
+    return reply({ error: "invalid_avatar", profileRequired: true }, 400);
 
   const metadata = (user.user_metadata && typeof user.user_metadata === "object")
     ? user.user_metadata as Record<string, unknown> : {};
@@ -72,28 +110,72 @@ Deno.serve(async (request: Request) => {
   );
   const avatarUrl = String(discordData.avatar_url || metadata.avatar_url || "");
 
+  const { data: existing, error: existingError } = await db
+    .from("topfix_managed_users")
+    .select("profile_username,avatar_id,ip_logging_consent_at")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (existingError) return reply({ error: "presence_read_failed" }, 503);
+
+  // Profile is selected once. Subsequent heartbeats use the server's saved identity so a modified
+  // client cannot silently rename another account or evade an account-level block by changing aliases.
+  const profileUsername = existing?.profile_username || requestedUsername || null;
+  const avatarId = existing?.avatar_id || requestedAvatar || null;
+  const consentAt = existing?.ip_logging_consent_at ||
+    (body.ipLoggingAccepted === true ? new Date().toISOString() : null);
+
+  const userRecord: Record<string, unknown> = {
+    user_id: userId,
+    email,
+    display_name: displayName.slice(0, 120),
+    discord_user_id: discordId.slice(0, 80),
+    discord_username: discordUsername.slice(0, 120),
+    discord_avatar_url: avatarUrl.slice(0, 500) || null,
+    last_seen_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  if (!existing?.profile_username && requestedUsername) userRecord.profile_username = requestedUsername;
+  if (!existing?.avatar_id && requestedAvatar) userRecord.avatar_id = requestedAvatar;
+  if (!existing?.ip_logging_consent_at && body.ipLoggingAccepted === true)
+    userRecord.ip_logging_consent_at = consentAt;
+
   const { data, error } = await db
     .from("topfix_managed_users")
-    .upsert({
-      user_id: userId,
-      email,
-      display_name: displayName.slice(0, 120),
-      discord_user_id: discordId.slice(0, 80),
-      discord_username: discordUsername.slice(0, 120),
-      discord_avatar_url: avatarUrl.slice(0, 500) || null,
-      last_seen_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "user_id" })
-    .select("enabled, notice, services")
+    .upsert(userRecord, { onConflict: "user_id" })
+    .select("enabled,notice,services,profile_username,avatar_id,ip_logging_consent_at")
     .single();
 
+  if (error?.code === "23505") return reply({ error: "username_taken", profileRequired: true }, 409);
   if (error || !data) return reply({ error: "presence_write_failed" }, 503);
+
+  const profileRequired = !data.profile_username || !data.avatar_id || !data.ip_logging_consent_at;
+  if (!profileRequired) {
+    const { error: sessionError } = await db.from("topfix_managed_sessions").upsert({
+      session_id: sessionId,
+      user_id: userId,
+      ip_address: clientIp(request),
+      last_seen_at: new Date().toISOString(),
+      client_version: typeof body.clientVersion === "string" ? body.clientVersion.slice(0, 40) : "",
+    }, { onConflict: "session_id" });
+    if (sessionError) return reply({ error: "session_write_failed" }, 503);
+  }
+
+  // Keep only near-live presence records. IPs from disconnected sessions age out within 45 seconds.
+  await db.from("topfix_managed_sessions")
+    .delete()
+    .lt("last_seen_at", new Date(Date.now() - 45 * 1000).toISOString());
 
   const services = { ...defaultServices, ...(data.services || {}) };
   return reply({
     enabled: data.enabled,
     notice: data.notice || "",
     services,
+    profileRequired,
+    profile: {
+      username: data.profile_username || "",
+      avatarId: data.avatar_id || "",
+      ipLoggingAccepted: Boolean(data.ip_logging_consent_at),
+    },
     identity: {
       displayName,
       email,

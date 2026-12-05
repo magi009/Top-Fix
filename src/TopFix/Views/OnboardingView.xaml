@@ -33,6 +33,7 @@
             BorderBrush="#33FFFFFF"
             BorderThickness="1"
             CornerRadius="14">
+            <ScrollViewer MaxHeight="760" VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <!-- Title -->
                 <TextBlock
@@ -88,10 +89,47 @@
                     Text="{x:Static res:Strings.Onboarding_SignedIn}"
                     Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}}" />
 
+                <StackPanel Margin="0,18,0,0" Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}}">
+                    <TextBlock FontSize="15" FontWeight="SemiBold" Text="Perfil de usuario" />
+                    <TextBlock Margin="0,4,0,8" FontSize="12" Foreground="#9ca3af"
+                               Text="Elige el nombre y avatar que aparecerán en el panel de administración. No se crea otra contraseña."
+                               TextWrapping="Wrap" />
+                    <TextBox Width="280" HorizontalAlignment="Left" MaxLength="24"
+                             Text="{Binding ProfileUsername, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="3–24 letras, números o guion bajo" />
+                    <TextBlock Margin="0,3,0,7" FontSize="11" Foreground="#7c8593"
+                               Text="Nombre único: 3–24 letras, números o guion bajo." />
+                    <TextBlock Margin="0,0,0,6" FontSize="16">
+                        <Run Text="Avatar elegido: " />
+                        <Run Text="{Binding SelectedAvatarEmoji}" />
+                    </TextBlock>
+                    <ItemsControl ItemsSource="{Binding AvatarOptions}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <ui:Button Margin="0,0,6,6" Padding="7,4" FontSize="20"
+                                           Content="{Binding Emoji}"
+                                           Command="{Binding DataContext.SelectAvatarCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                           CommandParameter="{Binding Id}"
+                                           ToolTip="Seleccionar avatar" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <CheckBox Margin="0,4,0,0" IsChecked="{Binding IpLoggingAccepted}">
+                        <TextBlock MaxWidth="540" FontSize="12" TextWrapping="Wrap"
+                                   Text="Acepto que Top-Fix registre mi IP para mostrar la sesión al administrador. Puede seguir visible hasta unos 55 segundos después de mi último pulso de conexión." />
+                    </CheckBox>
+                    <TextBlock Margin="0,8,0,0" FontSize="12" Foreground="#f87171"
+                               Text="{Binding StatusLine}" TextWrapping="Wrap"
+                               Visibility="{Binding StatusLine, Converter={StaticResource NullToCollapsed}}" />
+                </StackPanel>
+
                 <Border Height="1" Margin="0,24,0,0" Background="#1FFFFFFF" />
 
                 <!-- Apply recommended settings -->
-                <Grid Margin="0,24,0,0">
+                <Grid Margin="0,24,0,0" Visibility="{Binding ProfileSetupOnly, Converter={StaticResource InverseBoolToVis}}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -129,7 +167,7 @@
                 </Grid>
 
                 <!-- Install plugin -->
-                <Grid Margin="0,22,0,0">
+                <Grid Margin="0,22,0,0" Visibility="{Binding ProfileSetupOnly, Converter={StaticResource InverseBoolToVis}}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -176,8 +214,9 @@
                     Command="{Binding FinishCommand}"
                     Content="{x:Static res:Strings.Onboarding_Go}"
                     FontSize="14"
-                    IsEnabled="{Binding NotBusy}" />
+                    IsEnabled="{Binding CanFinish}" />
             </StackPanel>
+            </ScrollViewer>
         </Border>
     </Grid>
 </UserControl>

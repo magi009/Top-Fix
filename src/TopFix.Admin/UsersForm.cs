@@ -31,7 +31,7 @@ internal sealed class UsersForm : Form
         RowHeadersVisible = false,
     };
     private readonly BindingList<AdminUserRow> _rows = [];
-    private readonly System.Windows.Forms.Timer _refreshTimer = new() { Interval = 60_000 };
+    private readonly System.Windows.Forms.Timer _refreshTimer = new() { Interval = 10_000 };
     private bool _loading;
 
     public UsersForm()
@@ -76,12 +76,15 @@ internal sealed class UsersForm : Form
         actions.Controls.Add(_status);
         root.Controls.Add(actions, 0, 1);
 
+        AddColumn("Alias / avatar", nameof(AdminUserRow.Profile), 130);
         AddColumn("Usuario Discord", nameof(AdminUserRow.Discord), 160);
         AddColumn("Nombre visible", nameof(AdminUserRow.DisplayName), 160);
         AddColumn("ID de Discord", nameof(AdminUserRow.DiscordId), 160);
         AddColumn("Correo", nameof(AdminUserRow.Email), 190);
         AddColumn("Registrado", nameof(AdminUserRow.Registered), 140);
         AddColumn("Estado", nameof(AdminUserRow.State), 100);
+        AddColumn("IP activa(s)", nameof(AdminUserRow.ActiveIps), 160);
+        AddColumn("Sesiones", nameof(AdminUserRow.SessionCount), 75);
         AddColumn("Acceso", nameof(AdminUserRow.Access), 100);
         AddColumn("Última conexión", nameof(AdminUserRow.LastSeen), 150);
         _grid.DataSource = _rows;
@@ -138,11 +141,17 @@ internal sealed class UsersForm : Form
                 _rows.Add(new AdminUserRow
                 {
                     UserId = user.UserId,
+                    Profile = string.IsNullOrWhiteSpace(user.ProfileUsername)
+                        ? "Sin perfil"
+                        : $"{AvatarEmoji(user.AvatarId)} {user.ProfileUsername}",
                     Discord = EmptyFallback(user.DiscordUsername, user.DisplayName, "Discord sin nombre"),
                     DisplayName = user.DisplayName,
                     DiscordId = user.DiscordUserId,
                     Email = user.Email,
                     State = user.Online ? "Conectado" : "Desconectado",
+                    ActiveIps = string.Join(", ", (user.Sessions ?? []).Select(s => s.IpAddress)
+                        .Where(ip => !string.IsNullOrWhiteSpace(ip)).Distinct()),
+                    SessionCount = (user.Sessions ?? []).Count.ToString(),
                     Access = user.Enabled ? "Activo" : "Desactivado",
                     Registered = DateTimeOffset.TryParse(user.FirstSeenAt, out var registered)
                         ? registered.ToLocalTime().ToString("g") : "—",
@@ -154,7 +163,8 @@ internal sealed class UsersForm : Form
                 });
             _rows.RaiseListChangedEvents = true;
             _rows.ResetBindings();
-            _status.Text = $"{_rows.Count} usuarios · actualizados {DateTime.Now:t}";
+            int online = _rows.Count(row => row.State == "Conectado");
+            _status.Text = $"{online} conectados · {_rows.Count} cuentas · actualizado {DateTime.Now:t}";
             _refreshTimer.Start();
         }
         catch (Exception ex)
@@ -173,7 +183,7 @@ internal sealed class UsersForm : Form
         bool enabled = !user.Enabled;
         string message = enabled
             ? $"¿Reactivar a {user.Discord}?"
-            : $"¿Desactivar a {user.Discord}? La app mostrará un aviso y cerrará su sesión local al sincronizar.";
+            : $"¿Desactivar a {user.Profile} ({user.Discord})? Los clientes conectados recibirán el bloqueo en un máximo aproximado de 10 segundos.";
         if (MessageBox.Show(this, message, "Confirmar", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return;
         await UpdateUserAsync(user, new { userId = user.UserId, enabled, notice = enabled ? "" : "Tu acceso a Top-Fix está temporalmente desactivado. Contacta al administrador si necesitas ayuda." });
@@ -341,6 +351,12 @@ internal sealed class UsersForm : Form
     private static string EmptyFallback(params string?[] values) =>
         values.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? "";
 
+    private static string AvatarEmoji(string? id) => id switch
+    {
+        "cat" => "🐱", "panda" => "🐼", "frog" => "🐸", "penguin" => "🐧",
+        "owl" => "🦉", "robot" => "🤖", "star" => "⭐", _ => "🦊",
+    };
+
     private static string Limit(string text) => text.Length <= 500 ? text : text[..500];
 
     private sealed class BackendSettings
@@ -362,23 +378,36 @@ internal sealed class UsersForm : Form
         [JsonPropertyName("display_name")] public string DisplayName { get; set; } = "";
         [JsonPropertyName("discord_user_id")] public string DiscordUserId { get; set; } = "";
         [JsonPropertyName("discord_username")] public string DiscordUsername { get; set; } = "";
+        [JsonPropertyName("profile_username")] public string ProfileUsername { get; set; } = "";
+        [JsonPropertyName("avatar_id")] public string AvatarId { get; set; } = "";
         [JsonPropertyName("first_seen_at")] public string FirstSeenAt { get; set; } = "";
         [JsonPropertyName("last_seen_at")] public string LastSeenAt { get; set; } = "";
         [JsonPropertyName("enabled")] public bool Enabled { get; set; }
         [JsonPropertyName("online")] public bool Online { get; set; }
         [JsonPropertyName("notice")] public string Notice { get; set; } = "";
         [JsonPropertyName("services")] public Dictionary<string, bool>? Services { get; set; }
+        [JsonPropertyName("sessions")] public List<SessionDto>? Sessions { get; set; }
+    }
+
+    private sealed class SessionDto
+    {
+        [JsonPropertyName("ip_address")] public string IpAddress { get; set; } = "";
+        [JsonPropertyName("last_seen_at")] public string LastSeenAt { get; set; } = "";
+        [JsonPropertyName("client_version")] public string ClientVersion { get; set; } = "";
     }
 }
 
 internal sealed class AdminUserRow
 {
     public string UserId { get; set; } = "";
+    public string Profile { get; set; } = "";
     public string Discord { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public string DiscordId { get; set; } = "";
     public string Email { get; set; } = "";
     public string State { get; set; } = "";
+    public string ActiveIps { get; set; } = "";
+    public string SessionCount { get; set; } = "0";
     public string Access { get; set; } = "";
     public string Registered { get; set; } = "";
     public string LastSeen { get; set; } = "";
